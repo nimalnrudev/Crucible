@@ -19,20 +19,19 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { api } from '../../api/client.ts';
 import { ITEM_INDEX_MAP, ORDERED_ALL_IDS } from '../../data/courses/catalog.ts';
 import { loadLearningItem } from '../../data/courses/loadNode.ts';
+import { runPythonInBrowserWorker } from '../../lib/pyodideRunner.ts';
 import type { CrucibleSnapshot } from '../../state/crucibleModel.ts';
 import type {
   BeginnerStep,
-  CrucibleProfileState,
   LearningItem,
   ProjectFile,
   RunExecutionResult,
   StudioExerciseSpec,
   StudioStep,
 } from '../../types/curriculum.ts';
-import type { SocraticResponse } from '../../../server/mentor/socraticEngine.ts';
+import { generateSocraticHint, type SocraticResponse } from '../../../server/mentor/socraticEngine.ts';
 import { InteractiveBuildCard, PredictOutputCard } from '../common/DrillCardRunner.tsx';
 import { LessonAnalogyVisual } from '../common/ForgeArtwork.tsx';
 import { InlineCodeText } from '../common/InlineCodeText.tsx';
@@ -44,8 +43,32 @@ interface WorkbenchViewProps {
   selectedCapstoneOptionId: string;
   onSelectCapstoneOption: (optionId: string) => void;
   onSelectItem: (itemId: string) => void;
-  onProfileUpdate: (profile: CrucibleProfileState) => void;
+  onRecordExecution: (params: {
+    itemId: string;
+    kind: 'lesson' | 'project';
+    passed: boolean;
+    xpReward: number;
+  }) => Promise<void>;
   onOpenCertificates: () => void;
+}
+
+function draftStorageKey(learnerId: string, itemId: string, optionId = 'default'): string {
+  return `crucible:draft:${learnerId}:${itemId}:${optionId}`;
+}
+
+function readDraftFiles(key: string, expected: ProjectFile[]): ProjectFile[] | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as ProjectFile[];
+    const matches =
+      Array.isArray(saved) &&
+      saved.length === expected.length &&
+      saved.every((f, idx) => f.path === expected[idx]?.path);
+    return matches ? saved : null;
+  } catch {
+    return null;
+  }
 }
 
 const BEGINNER_STEPS: Array<{ id: BeginnerStep; label: string }> = [
@@ -63,7 +86,7 @@ export function WorkbenchView({
   selectedCapstoneOptionId,
   onSelectCapstoneOption,
   onSelectItem,
-  onProfileUpdate,
+  onRecordExecution,
   onOpenCertificates,
 }: WorkbenchViewProps) {
   const [item, setItem] = useState<LearningItem | null>(null);
@@ -108,7 +131,7 @@ export function WorkbenchView({
       }
       setItem(loaded);
 
-      const activeOptId = loaded.capstoneOptions ? selectedCapstoneOptionId : undefined;
+      const activeOptId = loaded.capstoneOptions ? selectedCapstoneOptionId : 'default';
       let starterFiles: ProjectFile[] = [];
       if (loaded.mode === 'beginner' && loaded.beginner) {
         starterFiles = [
@@ -131,13 +154,12 @@ export function WorkbenchView({
         setSStep('learn');
       }
 
-      try {
-        const ws = await api.getWorkspace(loaded.id, activeOptId);
-        if (!cancelled && ws.files?.length > 0) {
-          starterFiles = ws.files;
-        }
-      } catch {
-        // Offline / clean fallback to starterFiles
+      const savedDraft = readDraftFiles(
+        draftStorageKey(snapshot.learner.id, loaded.id, activeOptId),
+        starterFiles
+      );
+      if (savedDraft) {
+        starterFiles = savedDraft;
       }
 
       if (!cancelled) {
@@ -152,7 +174,7 @@ export function WorkbenchView({
     return () => {
       cancelled = true;
     };
-  }, [itemId, selectedCapstoneOptionId]);
+  }, [itemId, selectedCapstoneOptionId, snapshot.learner.id]);
 
   if (loading || !item) {
     return (
@@ -169,17 +191,20 @@ export function WorkbenchView({
   const nextItemMeta = nextItemId ? ITEM_INDEX_MAP[nextItemId] : null;
   const itemStatus = snapshot.statusFor(item.id);
 
-  async function saveFiles(nextFiles = files) {
+  function saveFiles(nextFiles = files) {
     if (!item) return;
     setSaving(true);
     try {
-      await api.saveWorkspace(
+      const key = draftStorageKey(
+        snapshot.learner.id,
         item.id,
-        nextFiles,
-        item.capstoneOptions ? selectedCapstoneOptionId : undefined
+        item.capstoneOptions ? selectedCapstoneOptionId : 'default'
       );
+      localStorage.setItem(key, JSON.stringify(nextFiles));
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 1800);
+    } catch {
+      // ignore local storage quota
     } finally {
       setSaving(false);
     }
@@ -188,21 +213,39 @@ export function WorkbenchView({
   async function runCode() {
     if (!item) return;
     setRunning(true);
+    saveFiles(files);
+
+    let visibleTests = '';
+    let hiddenTests = '';
+    let commonMistakes: Array<{ pattern: string; tip: string }> | undefined;
+
+    if (item.mode === 'beginner' && item.beginner) {
+      visibleTests = item.beginner.writeStep.visibleTests;
+      hiddenTests = item.beginner.writeStep.hiddenTests;
+      commonMistakes = item.beginner.writeStep.commonMistakes;
+    } else {
+      const st = item.capstoneOptions
+        ? item.capstoneOptions.find((o) => o.id === selectedCapstoneOptionId)?.studio ||
+          item.capstoneOptions[0].studio
+        : item.studio;
+      visibleTests = st?.visibleTests || '';
+      hiddenTests = st?.hiddenTests || '';
+    }
+
     try {
-      await api
-        .saveWorkspace(
-          item.id,
-          files,
-          item.capstoneOptions ? selectedCapstoneOptionId : undefined
-        )
-        .catch(() => {});
-      const res = await api.executeLab({
-        itemId: item.id,
-        optionId: item.capstoneOptions ? selectedCapstoneOptionId : undefined,
+      const executionResult = await runPythonInBrowserWorker({
         files,
+        visibleTests,
+        hiddenTests,
+        commonMistakes,
       });
-      setExecution(res.execution);
-      onProfileUpdate(res.profile);
+      setExecution(executionResult);
+      await onRecordExecution({
+        itemId: item.id,
+        kind: item.kind,
+        passed: executionResult.ok,
+        xpReward: item.xpReward,
+      });
     } catch (err) {
       setExecution({
         ok: false,
@@ -214,9 +257,9 @@ export function WorkbenchView({
         hiddenTotal: 0,
         durationMs: 0,
         stdout: '',
-        stderr: err instanceof Error ? err.message : 'Runner connection issue',
+        stderr: err instanceof Error ? err.message : 'Python worker error',
         friendlyFeedback:
-          'Could not reach the local Python runner. Make sure the server is running and try again.',
+          'Could not run Python in this browser session. Please refresh and try again.',
         tests: [],
       });
     } finally {
@@ -743,20 +786,18 @@ export function WorkbenchView({
   ];
   const currentFile = allStudioFiles[activeFileIdx] || allStudioFiles[0];
 
-  async function askCoach() {
-    if (!item || !mentorQuestion.trim()) return;
+  function askCoach() {
+    if (!item || !studio || !mentorQuestion.trim()) return;
     setMentorBusy(true);
     try {
-      const res = await api.askMentor({
-        itemId: item.id,
-        optionId: activeOption?.id,
+      const reply = generateSocraticHint({
         question: mentorQuestion,
         files,
         lastResult: execution,
+        hints: studio.hints || [],
         hintIndex: Math.max(0, showStudioHintIdx),
       });
-      setMentorReply(res.reply);
-      onProfileUpdate(res.profile);
+      setMentorReply(reply);
     } finally {
       setMentorBusy(false);
     }

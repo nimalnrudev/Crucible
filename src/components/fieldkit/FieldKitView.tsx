@@ -6,26 +6,24 @@ import {
   Flame,
   RotateCcw,
   Sparkles,
-  Zap,
 } from 'lucide-react';
-import { api } from '../../api/client.ts';
 import { ITEM_INDEX_MAP } from '../../data/courses/catalog.ts';
 import { loadLearningItem } from '../../data/courses/loadNode.ts';
 import type { CrucibleSnapshot } from '../../state/crucibleModel.ts';
-import type { CrucibleProfileState, LearningItem } from '../../types/curriculum.ts';
+import type { LearningItem } from '../../types/curriculum.ts';
 import { InteractiveBuildCard, PredictOutputCard } from '../common/DrillCardRunner.tsx';
 
 interface FieldKitViewProps {
   snapshot: CrucibleSnapshot;
   initialItemId?: string;
-  onProfileUpdate: (profile: CrucibleProfileState) => void;
+  onCompleteReview: (itemId: string) => Promise<void>;
   onOpenLesson: (itemId: string) => void;
 }
 
 export function FieldKitView({
   snapshot,
   initialItemId,
-  onProfileUpdate,
+  onCompleteReview,
   onOpenLesson,
 }: FieldKitViewProps) {
   const dueIds = snapshot.dueReviewIds;
@@ -70,15 +68,13 @@ export function FieldKitView({
     if (!selectedId) return;
     setSavingReview(true);
     try {
-      const res = await api.completePracticeReview(selectedId);
-      onProfileUpdate(res.profile);
+      await onCompleteReview(selectedId);
       setRound('done');
     } finally {
       setSavingReview(false);
     }
   }
 
-  // Empty state if learner hasn't completed any lessons yet
   if (snapshot.learnedIds.length === 0) {
     const firstMeta = ITEM_INDEX_MAP[snapshot.currentItemId];
     return (
@@ -111,7 +107,6 @@ export function FieldKitView({
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl space-y-5 pb-10">
-        {/* Practice Header */}
         <section className="forge-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
@@ -123,21 +118,12 @@ export function FieldKitView({
             </h1>
             <p className="text-sm text-[#C7BDB4]">
               Quick 2-minute recall drills from your {snapshot.learnedIds.length} completed Python{' '}
-              {snapshot.learnedIds.length === 1 ? 'lesson' : 'lessons'} — no locked surprises.
+              {snapshot.learnedIds.length === 1 ? 'lesson' : 'lessons'} — refreshes your daily activity streak.
             </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A18]/35 bg-[#191411] px-3.5 py-1.5 text-xs font-bold text-[#FFB347]">
-              <Zap className="w-3.5 h-3.5 fill-current text-[#FF7A18]" />
-              +10 XP / review
-            </span>
           </div>
         </section>
 
-        {/* Layout: Queue list beside interactive drill */}
         <div className="flex flex-col lg:grid lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column: Completed Lessons Review Queue */}
           <aside className="w-full lg:col-span-4 forge-card p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-sm font-bold text-[#F6F1EB]">
@@ -177,14 +163,12 @@ export function FieldKitView({
             </div>
           </aside>
 
-          {/* Right Column: Active Review Drill */}
           <main className="w-full lg:col-span-8 forge-card p-5 sm:p-6 space-y-5">
             {!loadedItem || !activeMeta ? (
               <div className="py-8 text-center text-sm text-[#B8AEA5]">
                 Loading practice drill...
               </div>
             ) : loadedItem.mode !== 'beginner' || !loadedItem.beginner ? (
-              // Studio completed items open cleanly into lesson review mode
               <div className="space-y-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
                   Project &amp; Studio Recall
@@ -202,7 +186,7 @@ export function FieldKitView({
                     onClick={finishReview}
                     className="ember-button px-5 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
                   >
-                    Mark Reviewed (+10 XP)
+                    {savingReview ? 'Saving...' : 'Mark Reviewed'}
                   </button>
                   <button
                     type="button"
@@ -259,7 +243,7 @@ export function FieldKitView({
                     seedKey={`practice-${loadedItem.id}`}
                     solved={buildSolved}
                     onSolved={() => setBuildSolved(true)}
-                    actionLabel={savingReview ? 'Saving...' : 'Complete Refresh (+10 XP) →'}
+                    actionLabel={savingReview ? 'Saving...' : 'Complete Refresh →'}
                     onAction={finishReview}
                   />
                 )}
@@ -273,7 +257,7 @@ export function FieldKitView({
                         <span>{loadedItem.title} refreshed!</span>
                       </div>
                       <p className="text-xs sm:text-sm text-[#D1FAE5]">
-                        +10 XP added to your shared profile ({snapshot.xp} XP total · {snapshot.streakDays}-day streak).
+                        Review recorded ({snapshot.xp} XP · {snapshot.streakDays}-day streak).
                       </p>
                     </div>
                     <div className="flex flex-wrap justify-center gap-2.5">

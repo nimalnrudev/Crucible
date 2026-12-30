@@ -4,17 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n API,WEB -c yellow,cyan \"node server/index.ts\" \"vite\"",
+    "dev": "vite",
     "dev:api": "node server/index.ts",
-    "dev:web": "vite",
-    "start": "node server/index.ts",
+    "dev:with-api": "concurrently -k -n API,WEB -c yellow,cyan \"node server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:runners": "node tests/verify-curriculum.ts",
-    "test:api": "node tests/verify-api.ts",
+    "test:supabase": "node tests/verify-supabase.ts",
     "cli": "node cli/crucible.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.89.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "lucide-react": "^0.511.0",

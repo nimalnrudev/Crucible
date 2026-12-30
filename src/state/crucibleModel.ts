@@ -57,6 +57,7 @@ export function createDefaultProfile(): CrucibleProfileState {
     learner: { ...DEFAULT_LEARNER },
     xp: 20,
     streakDays: 2,
+    activityDates: [],
     timeDecayOffsetDays: 0,
     selectedCapstoneOptionId: 'cap-habit',
     assessmentUnlocked: false,

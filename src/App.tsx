@@ -1,10 +1,36 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { api } from './api/client.ts';
-import { ITEM_INDEX_MAP } from './data/courses/catalog.ts';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Sparkles } from 'lucide-react';
+import { ITEM_INDEX_MAP, ORDERED_LESSON_IDS, PROJECT_IDS } from './data/courses/catalog.ts';
+import { stripBasePath, toAppPath } from './lib/routing.ts';
+import { supabase } from './lib/supabase.ts';
+import {
+  computeStreakFromDates,
+  loadUserProfileFromSupabase,
+  mergeDemoProgressIntoSupabase,
+  saveLessonProgressToSupabase,
+  savePracticeReviewToSupabase,
+  saveProjectProgressToSupabase,
+  updateDisplayNameInSupabase,
+} from './lib/supabaseStore.ts';
 import { InstrumentRail } from './components/layout/InstrumentRail.tsx';
 import { TelemetryHeader } from './components/layout/TelemetryHeader.tsx';
 import { selectCrucibleSnapshot } from './state/crucibleModel.ts';
-import type { AppRoute, CrucibleProfileState, NavSection } from './types/curriculum.ts';
+import {
+  clearDemoProgress,
+  countDemoCompleted,
+  createDemoPreviewProfile,
+  deriveDemoLessonXp,
+  loadDemoProgress,
+  localTodayYmd,
+  saveDemoProgress,
+  type StoredDemoProgress,
+} from './state/demoStorage.ts';
+import type {
+  AppRoute,
+  CrucibleProfileState,
+  NavSection,
+  SaveSyncStatus,
+} from './types/curriculum.ts';
 
 const LandingView = lazy(() =>
   import('./components/landing/LandingView.tsx').then((m) => ({ default: m.LandingView }))
@@ -26,11 +52,6 @@ const TermsView = lazy(() =>
 const NotFoundView = lazy(() =>
   import('./components/legal/PublicInfoViews.tsx').then((m) => ({ default: m.NotFoundView }))
 );
-const AccountSettingsModal = lazy(() =>
-  import('./components/account/AccountSettingsModal.tsx').then((m) => ({
-    default: m.AccountSettingsModal,
-  }))
-);
 const HomeView = lazy(() =>
   import('./components/home/HomeView.tsx').then((m) => ({ default: m.HomeView }))
 );
@@ -49,12 +70,13 @@ const DossierView = lazy(() =>
 
 const VALID_SECTIONS: NavSection[] = ['home', 'lessons', 'roadmap', 'practice', 'certificates'];
 
-function parseRoute(pathname: string): { route: AppRoute; verifySlug?: string } {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+function parseRoute(rawPathname: string): { route: AppRoute; verifySlug?: string } {
+  const clean = stripBasePath(rawPathname).replace(/\/+$/, '') || '/';
   if (clean === '/') return { route: 'landing' };
   if (clean === '/login') return { route: 'login' };
   if (clean === '/signup' || clean === '/register') return { route: 'signup' };
   if (clean === '/forgot-password') return { route: 'forgot-password' };
+  if (clean === '/reset-password') return { route: 'reset-password' };
   if (clean === '/academy') return { route: 'academy' };
   if (clean === '/privacy') return { route: 'privacy' };
   if (clean === '/terms') return { route: 'terms' };
@@ -69,9 +91,13 @@ export function App() {
   const [routeState, setRouteState] = useState<{ route: AppRoute; verifySlug?: string }>(() =>
     parseRoute(window.location.pathname)
   );
-  const [sessionChecked, setSessionChecked] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<CrucibleProfileState | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [pendingDemoMerge, setPendingDemoMerge] = useState<StoredDemoProgress | null>(null);
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SaveSyncStatus>('idle');
+  const pendingWritesRef = useRef<Array<() => Promise<void>>>([]);
 
   const snapshot = useMemo(() => (profile ? selectCrucibleSnapshot(profile) : null), [profile]);
 
@@ -79,19 +105,18 @@ export function App() {
     const saved = sessionStorage.getItem('crucible:section') as NavSection | null;
     return saved && VALID_SECTIONS.includes(saved) ? saved : 'home';
   });
-
   const [selectedItemId, setSelectedItemId] = useState<string>(() => {
     const saved = sessionStorage.getItem('crucible:itemId');
     return saved && ITEM_INDEX_MAP[saved] ? saved : 'py-u1-1';
   });
-
   const [practiceItemId, setPracticeItemId] = useState<string | undefined>(undefined);
 
-  function navigateTo(pathname: string) {
-    if (window.location.pathname + window.location.search !== pathname) {
-      window.history.pushState({}, '', pathname);
+  function navigateTo(routePath: string) {
+    const targetFull = toAppPath(routePath);
+    if (window.location.pathname + window.location.search !== targetFull) {
+      window.history.pushState({}, '', targetFull);
     }
-    setRouteState(parseRoute(pathname.split('?')[0]));
+    setRouteState(parseRoute(targetFull.split('?')[0]));
   }
 
   useEffect(() => {
@@ -109,78 +134,310 @@ export function App() {
   }, [selectedItemId]);
 
   useEffect(() => {
-    let cancelled = false;
-    api
-      .getSession()
-      .then((res) => {
-        if (cancelled) return;
-        if (res.authenticated && res.profile) {
-          setProfile(res.profile);
-          const snap = selectCrucibleSnapshot(res.profile);
-          setSelectedItemId((prev) => (ITEM_INDEX_MAP[prev] ? prev : snap.currentItemId));
-        } else {
-          setProfile(null);
+    let active = true;
+
+    async function hydrateSession(userId?: string) {
+      if (!userId) {
+        if (!active) return;
+        setProfile((prev) => (prev?.learner.isDemo ? prev : null));
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        const { data } = await supabase.auth.getUser();
+        if (!active || !data.user) {
+          if (active) setAuthReady(true);
+          return;
         }
-      })
-      .catch(() => {
-        if (!cancelled) setProfile(null);
-      })
-      .finally(() => {
-        if (!cancelled) setSessionChecked(true);
-      });
+        const loaded = await loadUserProfileFromSupabase(data.user);
+        if (!active) return;
+        setIsDemoMode(false);
+        setProfile(loaded);
+        const snap = selectCrucibleSnapshot(loaded);
+        setSelectedItemId((prev) => (ITEM_INDEX_MAP[prev] ? prev : snap.currentItemId));
+
+        // Offer one-time merge if user completed demo items before signing in
+        const existingDemo = loadDemoProgress();
+        if (countDemoCompleted(existingDemo) > 0) {
+          setPendingDemoMerge(existingDemo);
+        }
+      } catch {
+        // Keep session user visible even if table load errored transiently
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      hydrateSession(data.session?.user?.id);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthReady(true);
+        navigateTo('/reset-password');
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        setProfile(null);
+        setIsDemoMode(false);
+        setPendingDemoMerge(null);
+        setSyncStatus('idle');
+        pendingWritesRef.current = [];
+        return;
+      }
+      if (session?.user) {
+        hydrateSession(session.user.id);
+      }
+    });
+
     return () => {
-      cancelled = true;
+      active = false;
+      listener.subscription.unsubscribe();
     };
   }, []);
 
+  // Protected / guest route guards
   useEffect(() => {
-    if (!sessionChecked) return;
+    if (!authReady) return;
     if (routeState.route === 'academy' && !profile) {
       navigateTo('/login');
     } else if (
       (routeState.route === 'login' ||
         routeState.route === 'signup' ||
         routeState.route === 'forgot-password') &&
-      profile
+      profile &&
+      !isDemoMode
     ) {
       navigateTo('/academy');
     }
-  }, [sessionChecked, routeState.route, Boolean(profile)]);
+  }, [authReady, routeState.route, Boolean(profile), isDemoMode]);
 
-  function handleAuthenticated(nextProfile: CrucibleProfileState) {
-    setProfile(nextProfile);
-    const snap = selectCrucibleSnapshot(nextProfile);
+  function startDemoPreview() {
+    const demoProfile = createDemoPreviewProfile();
+    setIsDemoMode(true);
+    setProfile(demoProfile);
+    setSyncStatus('idle');
+    const snap = selectCrucibleSnapshot(demoProfile);
     setSelectedItemId(snap.currentItemId);
     setSection('home');
     navigateTo('/academy');
   }
 
-  async function handleDemoLogin() {
-    const res = await api.demoLogin();
-    handleAuthenticated(res.profile);
-  }
-
   async function handleLogout() {
-    await api.logout().catch(() => {});
+    if (isDemoMode) {
+      setIsDemoMode(false);
+      setProfile(null);
+      setSection('home');
+      navigateTo('/');
+      return;
+    }
+    await supabase.auth.signOut().catch(() => {});
     setProfile(null);
-    setSettingsOpen(false);
     setSection('home');
     navigateTo('/');
   }
 
-  async function handleResetProgress() {
-    const res = await api.resetProgress();
-    setProfile(res.profile);
-    const snap = selectCrucibleSnapshot(res.profile);
-    setSelectedItemId(snap.currentItemId);
-    setSection('home');
+  async function enqueueSupabaseWrite(task: () => Promise<void>) {
+    setSyncStatus('saving');
+    try {
+      await task();
+      pendingWritesRef.current = [];
+      setSyncStatus('saved');
+    } catch {
+      pendingWritesRef.current.push(task);
+      setSyncStatus('error');
+    }
   }
 
-  async function updateProfile(patch: Record<string, unknown>) {
-    const updated = await api.patchProfile(patch).catch(() => null);
-    if (updated) {
-      setProfile(updated);
+  async function retryPendingSync() {
+    if (pendingWritesRef.current.length === 0) return;
+    setSyncStatus('saving');
+    const tasks = [...pendingWritesRef.current];
+    try {
+      for (const fn of tasks) {
+        await fn();
+      }
+      pendingWritesRef.current = [];
+      setSyncStatus('saved');
+    } catch {
+      setSyncStatus('error');
     }
+  }
+
+  async function handleRecordExecution(params: {
+    itemId: string;
+    kind: 'lesson' | 'project';
+    passed: boolean;
+    xpReward: number;
+  }) {
+    if (!profile) return;
+    const { itemId, kind, passed, xpReward } = params;
+    const existing = profile.progress[itemId];
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const today = localTodayYmd();
+
+    const alreadyCompleted = Boolean(existing?.completed);
+    const completedNow = passed || alreadyCompleted;
+    const nextRecord = {
+      itemId,
+      completed: completedNow,
+      attempts: (existing?.attempts ?? 0) + 1,
+      lastPracticedAt: now,
+      rustLevel: 0,
+      reviewCount: existing?.reviewCount ?? 0,
+      bestScorePct: completedNow ? 100 : existing?.bestScorePct ?? 0,
+      completedAt: completedNow ? existing?.completedAt || nowIso : null,
+    };
+
+    const nextProgress = { ...profile.progress, [itemId]: nextRecord };
+    const nextActivityDates =
+      passed && !alreadyCompleted && !profile.activityDates.includes(today)
+        ? [today, ...profile.activityDates]
+        : profile.activityDates;
+
+    const derivedXp = deriveDemoLessonXp(nextProgress);
+    const derivedStreak = isDemoMode
+      ? nextActivityDates.length > 0
+        ? 1
+        : 0
+      : computeStreakFromDates(nextActivityDates);
+    const lessonsDone = ORDERED_LESSON_IDS.filter((id) => nextProgress[id]?.completed).length;
+    const projectsDone = PROJECT_IDS.filter((id) => nextProgress[id]?.completed).length;
+
+    const nextProfile: CrucibleProfileState = {
+      ...profile,
+      xp: derivedXp,
+      streakDays: derivedStreak,
+      activityDates: nextActivityDates,
+      progress: nextProgress,
+      assessmentUnlocked: lessonsDone >= 48 && projectsDone >= 3,
+      syncRevision: profile.syncRevision + 1,
+      lastSyncedFrom: 'lesson',
+    };
+
+    // Always preserve completion locally on screen even if network save fails
+    setProfile(nextProfile);
+
+    if (isDemoMode) {
+      saveDemoProgress(nextProfile);
+      return;
+    }
+
+    const userId = profile.learner.id;
+    await enqueueSupabaseWrite(() =>
+      kind === 'project'
+        ? saveProjectProgressToSupabase({
+            userId,
+            projectId: itemId,
+            passed,
+            existingRecord: existing,
+          })
+        : saveLessonProgressToSupabase({
+            userId,
+            lessonId: itemId,
+            passed,
+            xpReward,
+            existingRecord: existing,
+          })
+    );
+  }
+
+  async function handleCompleteReview(lessonId: string) {
+    if (!profile) return;
+    const existing = profile.progress[lessonId];
+    const today = localTodayYmd();
+    const nextActivityDates = profile.activityDates.includes(today)
+      ? profile.activityDates
+      : [today, ...profile.activityDates];
+    const nextProfile: CrucibleProfileState = {
+      ...profile,
+      activityDates: nextActivityDates,
+      streakDays: isDemoMode ? 1 : computeStreakFromDates(nextActivityDates),
+      progress: {
+        ...profile.progress,
+        [lessonId]: {
+          ...existing,
+          itemId: lessonId,
+          completed: true,
+          lastPracticedAt: Date.now(),
+          rustLevel: 0,
+          reviewCount: (existing?.reviewCount ?? 0) + 1,
+        },
+      },
+      lastSyncedFrom: 'practice',
+    };
+    setProfile(nextProfile);
+
+    if (isDemoMode) {
+      saveDemoProgress(nextProfile);
+      return;
+    }
+
+    const reward = ITEM_INDEX_MAP[lessonId]?.xpReward ?? 10;
+    await enqueueSupabaseWrite(() =>
+      savePracticeReviewToSupabase({
+        userId: profile.learner.id,
+        lessonId,
+        xpReward: reward,
+        existingRecord: existing,
+      })
+    );
+  }
+
+  async function handleUpdateDisplayName(displayName: string) {
+    if (!profile || isDemoMode) return;
+    setProfile({
+      ...profile,
+      learner: { ...profile.learner, fullName: displayName },
+    });
+    await enqueueSupabaseWrite(() => updateDisplayNameInSupabase(profile.learner.id, displayName));
+  }
+
+  function handleSelectCapstoneOption(optionId: string) {
+    if (!profile) return;
+    const nextProfile = { ...profile, selectedCapstoneOptionId: optionId };
+    setProfile(nextProfile);
+    if (isDemoMode) {
+      saveDemoProgress(nextProfile);
+    } else {
+      localStorage.setItem(`crucible:capstone:${profile.learner.id}`, optionId);
+    }
+  }
+
+  async function handleConfirmMergeDemo() {
+    if (!profile || !pendingDemoMerge || isDemoMode) return;
+    setMergeBusy(true);
+    try {
+      const xpLookup = Object.fromEntries(
+        ORDERED_LESSON_IDS.map((id) => [id, ITEM_INDEX_MAP[id]?.xpReward ?? 10])
+      );
+      await mergeDemoProgressIntoSupabase({
+        userId: profile.learner.id,
+        demo: pendingDemoMerge,
+        existingServerProgress: profile.progress,
+        itemXpLookup: xpLookup,
+      });
+      clearDemoProgress();
+      setPendingDemoMerge(null);
+      const { data } = await supabase.auth.getUser();
+      if (data.user) {
+        const refreshed = await loadUserProfileFromSupabase(data.user);
+        setProfile(refreshed);
+      }
+      setSyncStatus('saved');
+    } catch {
+      setSyncStatus('error');
+    } finally {
+      setMergeBusy(false);
+    }
+  }
+
+  function handleDiscardDemo() {
+    clearDemoProgress();
+    setPendingDemoMerge(null);
   }
 
   function openLesson(itemId: string) {
@@ -195,13 +452,20 @@ export function App() {
     setSection('practice');
   }
 
-  if (!sessionChecked) {
+  if (!authReady) {
     return (
       <div className="h-screen w-full app-frame flex items-center justify-center text-sm text-[#C7BDB4]">
         Loading Crucible...
       </div>
     );
   }
+
+  const showAuthScreen =
+    routeState.route === 'reset-password' ||
+    ((routeState.route === 'login' ||
+      routeState.route === 'signup' ||
+      routeState.route === 'forgot-password') &&
+      (!profile || isDemoMode));
 
   return (
     <Suspense
@@ -213,43 +477,39 @@ export function App() {
     >
       {routeState.route === 'landing' && (
         <LandingView
-          authenticatedLearner={profile ? profile.learner : null}
+          authenticatedLearner={profile && !isDemoMode ? profile.learner : null}
           onGoAcademy={() => navigateTo('/academy')}
           onGoLogin={() => navigateTo('/login')}
           onGoSignup={() => navigateTo('/signup')}
-          onDemoLogin={handleDemoLogin}
-          onGoVerify={(slug) => navigateTo(slug ? `/verify/${encodeURIComponent(slug)}` : '/verify')}
+          onDemoLogin={async () => startDemoPreview()}
+          onGoVerify={(code) => navigateTo(code ? `/verify/${encodeURIComponent(code)}` : '/verify')}
           onGoPrivacy={() => navigateTo('/privacy')}
           onGoTerms={() => navigateTo('/terms')}
         />
       )}
 
-      {(routeState.route === 'login' ||
-        routeState.route === 'signup' ||
-        routeState.route === 'forgot-password') &&
-        !profile && (
-          <AuthView
-            mode={routeState.route}
-            onSwitchMode={(nextMode) =>
-              navigateTo(
-                nextMode === 'signup'
-                  ? '/signup'
-                  : nextMode === 'forgot-password'
-                  ? '/forgot-password'
-                  : '/login'
-              )
-            }
-            onAuthenticated={handleAuthenticated}
-            onBackHome={() => navigateTo('/')}
-          />
-        )}
+      {showAuthScreen && (
+        <AuthView
+          mode={
+            routeState.route === 'signup' ||
+            routeState.route === 'forgot-password' ||
+            routeState.route === 'reset-password'
+              ? routeState.route
+              : 'login'
+          }
+          onSwitchMode={(nextMode) => navigateTo(`/${nextMode}`)}
+          onStartDemoPreview={startDemoPreview}
+          onBackHome={() => navigateTo('/')}
+          onResetComplete={() => navigateTo('/academy')}
+        />
+      )}
 
       {routeState.route === 'verify' && (
         <VerifyCertificateView
           initialSlug={routeState.verifySlug || ''}
           onBackHome={() => navigateTo('/')}
           onOpenAcademy={() => navigateTo('/academy')}
-          isAuthenticated={Boolean(profile)}
+          isAuthenticated={Boolean(profile && !isDemoMode)}
         />
       )}
 
@@ -260,21 +520,68 @@ export function App() {
         <NotFoundView
           onBackHome={() => navigateTo('/')}
           onOpenAcademy={() => navigateTo('/academy')}
-          isAuthenticated={Boolean(profile)}
+          isAuthenticated={Boolean(profile && !isDemoMode)}
         />
       )}
 
       {routeState.route === 'academy' && profile && snapshot && (
         <div className="min-h-screen h-screen flex flex-col bg-[#070708] text-[#F6F1EB] overflow-hidden">
+          {isDemoMode && (
+            <div className="bg-[#23150B] border-b border-[#FF7A18]/40 px-4 py-2 text-xs text-[#FFD09B] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#FF8A2B] shrink-0" />
+                <span>
+                  <strong>Demo preview — progress is not saved.</strong> Create a free account or log in to save XP, streak, and lessons.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateTo('/signup')}
+                className="ember-button px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+              >
+                Create Free Account
+              </button>
+            </div>
+          )}
+
+          {pendingDemoMerge && !isDemoMode && (
+            <div className="bg-[#1B140E] border-b border-[#34D399]/40 px-4 py-2.5 text-xs text-[#D1FAE5] flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#34D399] shrink-0" />
+                <span>
+                  Found <strong>{countDemoCompleted(pendingDemoMerge)}</strong> completed item(s) from your demo preview. Add them to your account (without overwriting server progress)?
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={mergeBusy}
+                  onClick={handleConfirmMergeDemo}
+                  className="ember-button px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                >
+                  {mergeBusy ? 'Merging...' : 'Merge Into Account'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscardDemo}
+                  className="px-3 py-1 rounded-lg border border-white/[0.15] text-[11px] font-semibold text-[#C7BDB4] hover:text-white cursor-pointer"
+                >
+                  Discard Demo
+                </button>
+              </div>
+            </div>
+          )}
+
           <TelemetryHeader
             snapshot={snapshot}
             activeSection={section}
-            timeDecayOffsetDays={profile.timeDecayOffsetDays}
+            isDemoMode={isDemoMode}
+            syncStatus={syncStatus}
+            onRetrySync={retryPendingSync}
             onSelectSection={setSection}
-            onUpdateProfile={updateProfile}
-            onResetProgress={handleResetProgress}
+            onUpdateDisplayName={handleUpdateDisplayName}
             onGoLanding={() => navigateTo('/')}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onGoSignup={() => navigateTo('/signup')}
             onLogout={handleLogout}
           />
 
@@ -301,13 +608,11 @@ export function App() {
                   itemId={ITEM_INDEX_MAP[selectedItemId] ? selectedItemId : snapshot.currentItemId}
                   snapshot={snapshot}
                   selectedCapstoneOptionId={profile.selectedCapstoneOptionId}
-                  onSelectCapstoneOption={(optionId) => {
-                    updateProfile({ selectedCapstoneOptionId: optionId });
-                  }}
+                  onSelectCapstoneOption={handleSelectCapstoneOption}
                   onSelectItem={(itemId) => {
                     if (ITEM_INDEX_MAP[itemId]) setSelectedItemId(itemId);
                   }}
-                  onProfileUpdate={setProfile}
+                  onRecordExecution={handleRecordExecution}
                   onOpenCertificates={() => setSection('certificates')}
                 />
               )}
@@ -327,7 +632,7 @@ export function App() {
                 <FieldKitView
                   snapshot={snapshot}
                   initialItemId={practiceItemId}
-                  onProfileUpdate={setProfile}
+                  onCompleteReview={handleCompleteReview}
                   onOpenLesson={openLesson}
                 />
               )}
@@ -335,23 +640,14 @@ export function App() {
               {section === 'certificates' && (
                 <DossierView
                   snapshot={snapshot}
-                  paymentReceipt={profile.paymentReceipt}
-                  onProfileUpdate={setProfile}
-                  onUpdateProfile={updateProfile}
+                  isDemoMode={isDemoMode}
+                  onUpdateDisplayName={handleUpdateDisplayName}
                   onOpenLesson={openLesson}
                   onOpenVerify={(slug) => navigateTo(`/verify/${encodeURIComponent(slug)}`)}
                 />
               )}
             </main>
           </div>
-
-          {settingsOpen && (
-            <AccountSettingsModal
-              profile={profile}
-              onProfileUpdate={setProfile}
-              onClose={() => setSettingsOpen(false)}
-            />
-          )}
         </div>
       )}
     </Suspense>

@@ -4,33 +4,18 @@ export type AppRoute =
   | 'login'
   | 'signup'
   | 'forgot-password'
+  | 'reset-password'
   | 'academy'
   | 'verify'
   | 'privacy'
   | 'terms'
   | 'not-found';
-export type OAuthProviderId = 'google' | 'github' | 'apple';
-
-export interface OAuthProviderStatus {
-  id: OAuthProviderId;
-  name: string;
-  configured: boolean;
-  callbackUrl: string;
-  requiredEnvVars: string[];
-}
-
-export interface LinkedOAuthAccount {
-  provider: OAuthProviderId;
-  email: string;
-  displayName: string;
-  linkedAt: string;
-}
 
 export type LessonMode = 'beginner' | 'studio';
 export type BeginnerStep = 'analogy' | 'example' | 'predict' | 'build' | 'write' | 'win';
 export type StudioStep = 'learn' | 'example' | 'build' | 'check' | 'reflect' | 'debug';
-
 export type ProgressStatus = 'completed' | 'current' | 'locked';
+export type SaveSyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface ProjectFile {
   path: string;
@@ -54,13 +39,9 @@ export type AnalogyVisualKind =
 export interface InteractiveBuildExercise {
   kind: 'fill' | 'tap' | 'reorder';
   prompt: string;
-  /** For fill: line template with '___' blanks; For tap: prefix prompt; For reorder: instruction */
   codeTemplate?: string;
-  /** Tokens shown for fill or tap */
   tokenPool?: string[];
-  /** Correct ordered tokens for fill blanks or tap sequence */
   expectedTokens?: string[];
-  /** Lines to reorder cleanly (stored in correct target order; UI deterministically shuffles) */
   correctLines?: string[];
   explanation: string;
 }
@@ -124,13 +105,13 @@ export interface CapstoneOptionSpec {
 export interface LearningItem {
   id: string;
   kind: 'lesson' | 'project';
-  unitNumber: number; // 1..8 for lessons; 9 for projects
+  unitNumber: number;
   unitTitle: string;
-  itemNumber: number; // 1..6 within unit, or 1..3 for projects
-  globalOrder: number; // 1..48 lessons, 49..51 projects
+  itemNumber: number;
+  globalOrder: number;
   title: string;
   subtitle: string;
-  estimatedMinutes: number; // 3..5 for beginner lessons; 15..25 for major projects
+  estimatedMinutes: number;
   xpReward: number;
   mode: LessonMode;
   guidanceLevel?: 'guided' | 'semi-guided' | 'choice';
@@ -155,15 +136,6 @@ export interface LearnerIdentity {
   email?: string;
   cohortLabel: string;
   isDemo?: boolean;
-  hasPassword?: boolean;
-  linkedProviders?: LinkedOAuthAccount[];
-}
-
-export interface PaymentReceipt {
-  receiptId: string;
-  amountUsd: string;
-  methodLabel: string;
-  paidAt: string;
 }
 
 export interface ItemProgressRecord {
@@ -171,12 +143,14 @@ export interface ItemProgressRecord {
   completed: boolean;
   attempts: number;
   lastPracticedAt: number;
-  rustLevel: number; // 0..100 computed dynamically from elapsed days + decay offset
+  rustLevel: number;
   reviewCount: number;
   bestScorePct: number;
+  completedAt?: string | null;
 }
 
 export interface VerificationCertificate {
+  id?: string;
   slug: string;
   recipientName: string;
   recipientHandle: string;
@@ -194,18 +168,25 @@ export interface VerificationCertificate {
   };
 }
 
+export interface PublicCertificateLookupResult {
+  verificationCode: string;
+  displayName: string;
+  course: string;
+  score: number | null;
+  issuedAt: string;
+}
+
 export interface CrucibleProfileState {
   learner: LearnerIdentity;
   xp: number;
   streakDays: number;
+  activityDates: string[];
   timeDecayOffsetDays: number;
   selectedCapstoneOptionId: string;
   assessmentUnlocked: boolean;
   assessmentPassed: boolean;
   assessmentPaid: boolean;
   assessmentScorePct: number;
-  paymentReceipt?: PaymentReceipt | null;
-  paymentReceipts?: PaymentReceipt[];
   progress: Record<string, ItemProgressRecord>;
   certificate: VerificationCertificate | null;
   syncRevision: number;

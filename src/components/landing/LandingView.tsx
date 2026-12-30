@@ -184,7 +184,7 @@ export function LandingView({
                     className="inline-flex items-center gap-2 rounded-xl border border-white/[0.14] bg-[#141210] px-5 py-3.5 text-sm font-semibold text-[#F6F1EB] hover:border-[#FF7A18]/60 cursor-pointer"
                   >
                     <Play className="w-4 h-4 text-[#FF8A2B] fill-current" />
-                    <span>{demoBusy ? 'Opening Demo...' : 'Try Live Demo'}</span>
+                    <span>{demoBusy ? 'Opening Demo...' : 'Try Demo Preview'}</span>
                   </button>
                 </>
               )}

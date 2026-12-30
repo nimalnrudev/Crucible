@@ -1,28 +1,30 @@
-# Crucible — Python Basics & Complete Shippable Web App Notes
+# Crucible — Python Basics, Supabase Backend & Static Pyodide Web App Notes
 
-Last updated: 2026-12-22
+Last updated: 2026-12-30
 
 ## Core Product Alignment
 
 - **Identity & Motto**: Standardized the Crucible motto across the landing page, auth pages, desktop sidebar, mobile header, verification portal, legal views, HTML metadata, and PDF certificate to **"made by learners, forged in the crucible"**.
-- **Python Basics Only**: Removed TypeScript, C++, SQL, Tooling, Specialization courses, Arena, Catalog, Crucible Plus subscriptions, key quotas, paywalls, and multi-language runners/adapters.
-- **Free Learning Promise**: All 48 lessons, 3 major projects, hints, Socratic guidance, and spaced practice are free (`"Learn free. Pay only for the monitored assessment and verified certificate."`). The only paid step is the final monitored assessment + verified certificate (`$19` one-time after completion).
+- **Python Basics Only**: 8 Units × 6 tiny lessons (`3–5 min` each, `py-u1-1`..`py-u8-6`) + **3 Major Projects** (`proj-1`..`proj-3` with capstone options) + **Monitored Assessment & Verified Certificate**.
+- **Free Learning Promise**: All 48 lessons, 3 major projects, hints, Socratic guidance, and spaced practice are free (`"Learn free. Pay only for the monitored assessment and verified certificate."`).
 
-## Complete Web App Routes & Authentication
+## Static GitHub Pages Build, Supabase & Pyodide Architecture
 
-- **Routes** (`src/App.tsx`):
-  - `/` — **Landing Page** (`src/components/landing/LandingView.tsx`): Beginner-first overview, interactive Lesson `1.1` preview toggle, live 8-unit/48-lesson + 3-project explorer, transparent `$0` vs `$19` pricing, credential lookup, and Privacy/Terms footer links.
-  - `/login`, `/signup`, `/forgot-password` — **Full Authentication** (`src/components/auth/AuthView.tsx`, `src/components/auth/SocialAuthButtons.tsx`):
-    - **Google, GitHub, and Apple ID OAuth 2.0 / OIDC** (`server/oauth.ts`, `oauth_accounts` + `oauth_states` PKCE tables in `server/db.ts`): Supports real OAuth redirects and callbacks (`/api/auth/oauth/:provider/start`, `/api/auth/oauth/:provider/callback`, Apple `form_post` + JWKS verification) whenever `.env` keys (`GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID`, `APPLE_CLIENT_ID`, etc., documented in `.env.example`) are supplied, plus a **Local Development OAuth Preview** dialog when unconfigured so provider sign-in and linking work locally end-to-end without blocking.
-    - **Email / `@handle` + Password & Reset**: `scryptSync` + `timingSafeEqual` hashing, `HttpOnly; SameSite=Lax` SQLite sessions, `/forgot-password` token generation (`password_resets` table), plus 1-click `@nimal` Demo Learner preview.
-  - `/academy` — **5-Screen Academy** (`Home`, `Lessons`, `Roadmap`, `Practice`, `Certificates`): Preserves the matte-black / molten-orange forge identity and strict per-user isolation across `item_progress`, `workspace_files`, `certificates`, `payment_receipts`, and `oauth_accounts`, plus the **Account & Connected Sign-Ins** modal (`src/components/account/AccountSettingsModal.tsx`) for linking/unlinking Google/GitHub/Apple providers, updating passwords, and viewing receipts.
-  - `/verify` & `/verify/:slug` — **Public Credential Verification** (`src/components/verify/VerifyCertificateView.tsx`): Unauthenticated lookup, QR/SHA-256 verification, and PDF download.
-  - `/privacy`, `/terms`, and **404 fallback** (`src/components/legal/PublicInfoViews.tsx`), plus SVG flame favicon (`public/favicon.svg`) and `/api/*` JSON 404 guard + IP rate limiting (`server/index.ts`).
+- **GitHub Pages Routing & Config** (`vite.config.ts`, `src/lib/routing.ts`, `.env.example`, `.env.production`, `.github/workflows/deploy.yml`):
+  - Configured Vite `base` subpath to `/Crucible/` (overridable via `VITE_BASE_PATH`) with `githubPagesSpaFallbackPlugin` copying `dist/index.html` to `dist/404.html` and ES Web Worker bundling (`worker: { format: 'es' }`).
+  - Frontend Supabase config reads only public `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (`src/lib/supabase.ts`); secret keys (`service_role` / `sb_secret_*`) are never stored or bundled in the repository.
+- **Supabase Auth, Progress Sync & Read-Only Certificates** (`src/lib/supabase.ts`, `src/lib/supabaseStore.ts`, `src/App.tsx`):
+  - Removed local SQLite auth (`server/db.ts`, `server/oauth.ts`, `src/api/client.ts`, `src/components/auth/SocialAuthButtons.tsx`, `src/components/account/AccountSettingsModal.tsx`, `tests/verify-api.ts`); `server/index.ts` and `server/runners/pythonRunner.ts` remain strictly dev-only utilities and the deployed static site has zero Express backend dependency.
+  - Email/password signup, login, and password reset (`AuthView.tsx`) use `supabase.auth` (`signUp`, `signInWithPassword`, `resetPasswordForEmail` redirecting to `/Crucible/reset-password`, `updateUser`, `signOut`, `onAuthStateChange`). No unconfigured OAuth provider buttons are shown.
+  - Progress sync loads and upserts directly to `profiles`, `lesson_progress` (`py-u1-1`..`py-u8-6`), `project_progress` (`proj-1`..`proj-3`), and `user_activity` (XP summed from `lesson_progress`; streaks derived consecutively from `activity_date`), with live `Saving...` / `Saved` / `Couldn't save — Retry` state (`TelemetryHeader.tsx`).
+  - Explicit session-only Demo Preview (`src/state/demoStorage.ts`) shows the `"Demo preview — progress is not saved"` banner and offers a one-time merge (`mergeDemoProgressIntoSupabase`) on first signup/login without silently overwriting server progress.
+  - Certificates (`src/components/dossier/DossierView.tsx`) are strictly read-only from `certificates`; `/verify` (`src/components/verify/VerifyCertificateView.tsx`) queries the `verify_certificate` Supabase RPC (`verifyCertificatePublicRpc`).
+- **Lazy In-Browser Pyodide Web Worker** (`src/workers/pyodideWorker.ts`, `src/lib/pyodideRunner.ts`, `src/utils/pythonFeedback.ts`, `src/components/workbench/WorkbenchView.tsx`):
+  - Zero Pyodide or CDN requests are loaded on landing or auth routes; Pyodide initializes inside an isolated ES Web Worker (`v0.27.4` from `cdn.jsdelivr.net`) only on the learner's first code run.
+  - Enforces an execution timeout (`6000ms` post-ready, `worker.terminate()`) to catch infinite loops cleanly and recover automatically on the next run, sharing `buildPythonHarness` and beginner-friendly error translation with the dev runner.
 
-## Course Structure & Verification Summary (2026-12-22)
+## Verification Summary (2026-12-30)
 
-- **8 Units × 6 tiny lessons = 48 lessons** (`3–5 min` each) + **3 Major Projects** (`proj-1`, `proj-2`, `proj-3` with 4 capstone options) + **Final Monitored Assessment + Verified Certificate**.
-- `npm run build` (`tsc --noEmit && vite build`): **passed** (`1.94s`, `1,658` modules, `0` TypeScript errors).
-- `npm run test:api` (`tests/verify-api.ts`): **passed** (signup, duplicate & bad-password rejections, Google/GitHub/Apple `oauth_accounts` linking & email matching, unlink safety check, password set/change/reset, PKCE state validation, per-user XP/progress isolation, certificate lookup, and session logout).
-- `npm run test:runners` (`tests/verify-curriculum.ts`): **passed** (**55/55** runnable Python exercises across all 48 lessons, 3 major projects + 4 capstone options, and Monitored Assessment).
-- **Live Browser QA** (`http://localhost:5173/`): **0 console errors**, **0 failed requests (`>= 400`)**, verified Google/GitHub/Apple login buttons & `http://localhost:5173/api/auth/oauth/google/callback` setup guide, Google local sign-in (`Aarav Sharma`), GitHub linking inside Account Settings, Forgot/Reset Password, `/privacy`, `/terms`, `/404`, and `390x844` mobile layout with zero horizontal overflow.
+- `npm run build` (`tsc --noEmit && vite build`), `npm run test:supabase` (`tests/verify-supabase.ts`), and `npm run test:runners` (`tests/verify-curriculum.ts`, **55/55** Python curriculum exercises) passed on the static production build (`dist/404.html === dist/index.html`, zero `service_role`/`sb_secret_` secrets in repo).
+- **Live Static Build Browser QA** (`npx vite preview` at `http://127.0.0.1:4174/Crucible/`, zero Express server running): verified **0** console errors, **0** uncaught JS exceptions, lazy Pyodide load only on first Lesson `1.1` `Run Code` (`19`, `2/2 checks passed`, `10 XP` / `1 day streak`), `while True: pass` infinite-loop timeout recovery (`3.5s` clean restart afterward), `Project 1` Studio Mode execution (`1/3 passed` on starter code), guest `/Crucible/academy` -> `/Crucible/login` redirect, live Supabase `/auth/v1/signup` (`200 OK`), and `390×844` responsive mobile layout with no horizontal overflow.
+- **Pending Supabase Dashboard Setup**: Step 2 SQL (`profiles`, `lesson_progress`, `project_progress`, `user_activity`, `certificates`, `verify_certificate` RPC) has not yet been executed on project `uivzwppitjuqvxluqslp` (`/rest/v1/rpc/verify_certificate` returned HTTP `404` `PGRST202` during static QA).

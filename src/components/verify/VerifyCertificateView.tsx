@@ -8,9 +8,9 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { api } from '../../api/client.ts';
 import { CRUCIBLE_MOTTO } from '../../data/courses/courseStructure.ts';
-import type { VerificationCertificate } from '../../types/curriculum.ts';
+import { verifyCertificatePublicRpc } from '../../lib/supabaseStore.ts';
+import type { PublicCertificateLookupResult, VerificationCertificate } from '../../types/curriculum.ts';
 import { downloadCertificatePdf } from '../../utils/certificatePdf.ts';
 import {
   CertificateFlameMedallion,
@@ -34,26 +34,31 @@ export function VerifyCertificateView({
 }: VerifyCertificateViewProps) {
   const [slugInput, setSlugInput] = useState(initialSlug);
   const [loading, setLoading] = useState(Boolean(initialSlug));
-  const [cert, setCert] = useState<VerificationCertificate | null>(null);
+  const [result, setResult] = useState<PublicCertificateLookupResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [downloaded, setDownloaded] = useState(false);
 
-  async function lookup(targetSlug: string) {
-    const clean = targetSlug.trim();
+  async function lookup(targetCode: string) {
+    const clean = targetCode.trim();
     if (!clean) {
-      setCert(null);
+      setResult(null);
       setErrorMsg('');
       return;
     }
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await api.verifyCertificate(clean);
-      setCert(res.certificate);
+      const found = await verifyCertificatePublicRpc(clean);
+      if (!found) {
+        setResult(null);
+        setErrorMsg('Certificate not found or revoked. Double-check the verification code.');
+      } else {
+        setResult(found);
+      }
     } catch (err) {
-      setCert(null);
+      setResult(null);
       setErrorMsg(
-        err instanceof Error ? err.message : 'No verified Crucible certificate found with that ID.'
+        err instanceof Error ? err.message : 'Unable to check certificate right now.'
       );
     } finally {
       setLoading(false);
@@ -65,7 +70,7 @@ export function VerifyCertificateView({
     if (initialSlug) {
       lookup(initialSlug);
     } else {
-      setCert(null);
+      setResult(null);
       setErrorMsg('');
     }
   }, [initialSlug]);
@@ -73,6 +78,30 @@ export function VerifyCertificateView({
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     lookup(slugInput);
+  }
+
+  function handleDownloadPdf() {
+    if (!result) return;
+    const pdfPayload: VerificationCertificate = {
+      slug: result.verificationCode,
+      recipientName: result.displayName,
+      recipientHandle: result.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      courseTitle: result.course,
+      scorePct: result.score ?? 100,
+      issuedAt: result.issuedAt,
+      xpTotal: 0,
+      signatureSha256: result.verificationCode,
+      telemetry: {
+        lessonsCompleted: 48,
+        projectsCompleted: 3,
+        hiddenTestsPassed: 0,
+        hiddenTestsTotal: 0,
+        completionSeconds: 0,
+      },
+    };
+    downloadCertificatePdf(pdfPayload);
+    setDownloaded(true);
+    setTimeout(() => setDownloaded(false), 2000);
   }
 
   return (
@@ -106,7 +135,6 @@ export function VerifyCertificateView({
       </header>
 
       <main className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
-        {/* Lookup Box */}
         <section className="forge-card p-5 sm:p-6 space-y-4">
           <div className="space-y-1">
             <div className="text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
@@ -116,7 +144,7 @@ export function VerifyCertificateView({
               Verify a Python Basics Certificate
             </h1>
             <p className="text-xs sm:text-sm text-[#C7BDB4] m-0">
-              Confirm authentic completion of all 48 lessons, 3 major projects, and the unaided monitored assessment.
+              Checks public verification records via Supabase without exposing any private learner data.
             </p>
           </div>
 
@@ -125,7 +153,7 @@ export function VerifyCertificateView({
               type="text"
               value={slugInput}
               onChange={(e) => setSlugInput(e.target.value)}
-              placeholder="Paste Certificate ID (e.g. crb-nimal-pybasics-...)"
+              placeholder="Paste verification code (e.g. CRB-PY-2026-...)"
               className="flex-1 rounded-xl border border-white/[0.12] bg-[#0B0A09] px-4 py-2.5 text-sm font-mono-tech text-[#F6F1EB] outline-none focus:border-[#FF7A18]"
             />
             <button
@@ -133,7 +161,7 @@ export function VerifyCertificateView({
               className="ember-button inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold cursor-pointer shrink-0"
             >
               <Search className="w-4 h-4" />
-              <span>{loading ? 'Checking...' : 'Check Credential'}</span>
+              <span>{loading ? 'Checking...' : 'Verify Code'}</span>
             </button>
           </form>
         </section>
@@ -142,13 +170,13 @@ export function VerifyCertificateView({
           <section className="forge-card p-6 flex items-start gap-3 border-[#F59E0B]/40">
             <ShieldAlert className="w-5 h-5 text-[#FBBF24] shrink-0 mt-0.5" />
             <div className="space-y-1 text-sm">
-              <div className="font-bold text-[#FDE68A]">Credential Not Found</div>
+              <div className="font-bold text-[#FDE68A]">Not Found</div>
               <p className="text-xs text-[#C7BDB4] m-0">{errorMsg}</p>
             </div>
           </section>
         )}
 
-        {cert && (
+        {result && (
           <section className="forge-card-glow p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
               <div className="flex items-center gap-4">
@@ -159,63 +187,43 @@ export function VerifyCertificateView({
                     <span>Authentic Crucible Record</span>
                   </div>
                   <h2 className="font-display text-2xl font-bold text-[#F6F1EB] mt-0.5">
-                    {cert.recipientName}
+                    {result.displayName}
                   </h2>
-                  <div className="text-xs text-[#9A9189]">@{cert.recipientHandle}</div>
+                  <div className="text-xs text-[#C7BDB4]">{result.course}</div>
                 </div>
               </div>
 
               <VerifiedSealBadge />
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
               <div className="rounded-xl border border-white/[0.08] bg-[#0B0A09] p-3">
-                <div className="font-display text-lg font-bold text-[#F6F1EB]">{cert.scorePct}%</div>
-                <div className="text-[11px] text-[#9A9189]">Exam Score</div>
+                <div className="font-display text-lg font-bold text-[#F6F1EB]">
+                  {result.score !== null ? `${result.score}%` : 'Passed'}
+                </div>
+                <div className="text-[11px] text-[#9A9189]">Assessment Score</div>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-[#0B0A09] p-3">
+                <div className="font-display text-lg font-bold text-[#F6F1EB]">{result.course}</div>
+                <div className="text-[11px] text-[#9A9189]">Course</div>
               </div>
               <div className="rounded-xl border border-white/[0.08] bg-[#0B0A09] p-3">
                 <div className="font-display text-lg font-bold text-[#F6F1EB]">
-                  {cert.telemetry.lessonsCompleted}/48
-                </div>
-                <div className="text-[11px] text-[#9A9189]">Lessons</div>
-              </div>
-              <div className="rounded-xl border border-white/[0.08] bg-[#0B0A09] p-3">
-                <div className="font-display text-lg font-bold text-[#F6F1EB]">
-                  {cert.telemetry.projectsCompleted}/3
-                </div>
-                <div className="text-[11px] text-[#9A9189]">Projects</div>
-              </div>
-              <div className="rounded-xl border border-white/[0.08] bg-[#0B0A09] p-3">
-                <div className="font-display text-lg font-bold text-[#FFB347]">
-                  {cert.xpTotal.toLocaleString()}
-                </div>
-                <div className="text-[11px] text-[#9A9189]">Verified XP</div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-              <div className="space-y-1 text-xs text-[#C7BDB4] min-w-0">
-                <div>
-                  <span className="text-[#8A817A]">Course:</span>{' '}
-                  <strong className="text-[#F6F1EB]">{cert.courseTitle}</strong>
-                </div>
-                <div>
-                  <span className="text-[#8A817A]">Issued:</span>{' '}
-                  {new Date(cert.issuedAt).toLocaleDateString('en-US', {
-                    month: 'long',
+                  {new Date(result.issuedAt).toLocaleDateString('en-US', {
+                    month: 'short',
                     day: 'numeric',
                     year: 'numeric',
                   })}
                 </div>
-                <div className="font-mono-tech text-[11px] text-[#FFD09B] break-all">
-                  ID: {cert.slug}
-                </div>
-                <div className="font-mono-tech text-[10.5px] text-[#8A817A] break-all">
-                  SHA-256: {cert.signatureSha256}
-                </div>
+                <div className="text-[11px] text-[#9A9189]">Issued</div>
               </div>
+            </div>
 
-              <QrVerificationMatrix seed={`${cert.slug}:${cert.signatureSha256}`} size={84} />
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+              <div className="font-mono-tech text-xs text-[#FFD09B] break-all">
+                Verification Code: {result.verificationCode}
+              </div>
+              <QrVerificationMatrix seed={result.verificationCode} size={84} />
             </div>
 
             <div className="rounded-xl border border-white/[0.07] bg-[#100E0C] px-4 py-3 text-xs text-[#C7BDB4] flex flex-wrap items-center justify-between gap-3">
@@ -224,11 +232,7 @@ export function VerifyCertificateView({
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  downloadCertificatePdf(cert);
-                  setDownloaded(true);
-                  setTimeout(() => setDownloaded(false), 2000);
-                }}
+                onClick={handleDownloadPdf}
                 className="ember-button inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
               >
                 {downloaded ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
