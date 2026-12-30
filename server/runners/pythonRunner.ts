@@ -6,6 +6,7 @@ import type { ProjectFile, RunExecutionResult } from '../../src/types/curriculum
 import {
   buildPythonHarness,
   parseHarnessStdout,
+  resolveSafePythonRelPath,
   translatePythonErrorToFriendlyFeedback,
 } from '../../src/utils/pythonFeedback.ts';
 
@@ -51,14 +52,19 @@ export async function runPythonLab(params: {
   const pythonExe = resolvePythonExecutable();
 
   try {
+    const resolvedWorkRoot = path.resolve(workDir);
     const userModules: string[] = [];
     for (const file of files) {
       if (file.role === 'test') continue;
-      const target = path.join(workDir, file.path);
+      const safeRel = resolveSafePythonRelPath(file.path);
+      const target = path.resolve(resolvedWorkRoot, safeRel);
+      if (!target.startsWith(resolvedWorkRoot + path.sep)) {
+        throw new Error(`Unsafe file path: ${file.path}`);
+      }
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, file.content, 'utf8');
-      if (file.path.endsWith('.py')) {
-        userModules.push(file.path.replace(/\.py$/, '').replace(/[\\/]/g, '.'));
+      if (safeRel.endsWith('.py')) {
+        userModules.push(safeRel.replace(/\.py$/, '').replace(/\//g, '.'));
       }
     }
 

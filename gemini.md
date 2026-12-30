@@ -23,6 +23,10 @@ Last updated: 2026-12-30
 - **Lazy In-Browser Pyodide Web Worker** (`src/workers/pyodideWorker.ts`, `src/lib/pyodideRunner.ts`, `src/utils/pythonFeedback.ts`, `src/components/workbench/WorkbenchView.tsx`):
   - Zero Pyodide or CDN requests are loaded on landing or auth routes; Pyodide initializes inside an isolated ES Web Worker (`v0.27.4` from `cdn.jsdelivr.net`) only on the learner's first code run.
   - Enforces an execution timeout (`6000ms` post-ready, `worker.terminate()`) to catch infinite loops cleanly and recover automatically on the next run, sharing `buildPythonHarness` and beginner-friendly error translation with the dev runner.
+- **Security Hardening** (`vite.config.ts`, `index.html`, `src/utils/pythonFeedback.ts`, `server/index.ts`, `server/runners/pythonRunner.ts`, `src/utils/certificatePdf.ts`, `.github/workflows/deploy.yml`, `.github/dependabot.yml`):
+  - `productionCspPlugin` injects a strict production `<meta http-equiv="Content-Security-Policy">` allowlisting `'self'`, Supabase, and `cdn.jsdelivr.net` with `'wasm-unsafe-eval'` (no `'unsafe-eval'`), alongside `<meta name="referrer" content="strict-origin-when-cross-origin" />`.
+  - Shared `resolveSafePythonRelPath` rejects path-traversal segments (`..`), drive letters, and null bytes in both `pyodideWorker.ts` and `pythonRunner.ts`; dev-only Express API restricts CORS to localhost/127.0.0.1 Vite origins; PDF certificates embed canonical `/Crucible/verify/` URLs.
+  - `.github/workflows/deploy.yml` pins all GitHub Actions to 40-char immutable commit SHAs, paired with `.github/dependabot.yml` for weekly `npm` and `github-actions` updates.
 
 ## Verification Summary (2026-12-30)
 

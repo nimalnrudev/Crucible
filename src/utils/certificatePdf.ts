@@ -1,3 +1,4 @@
+import { toAppFullUrl } from '../lib/routing.ts';
 import type { VerificationCertificate } from '../types/curriculum.ts';
 
 function sanitizeAscii(input: string): string {
@@ -140,7 +141,11 @@ export function generateCertificatePdfBytes(
   text('F3', 8, 72, 117, '0.141 0.122 0.086', certificate.slug);
   text('F4', 7.2, 550, 132, '0.475 0.439 0.369', 'ISSUED');
   text('F1', 9, 550, 117, '0.141 0.122 0.086', issueDate);
-  centeredText('F1', 8, 91, '0.286 0.263 0.220', `Verify at https://crucible.dev/verify/${certificate.slug}`);
+  const verifyUrl =
+    typeof window !== 'undefined'
+      ? toAppFullUrl(`/verify/${encodeURIComponent(certificate.slug)}`)
+      : `https://nimalnrudev.github.io/Crucible/verify/${encodeURIComponent(certificate.slug)}`;
+  centeredText('F1', 8, 91, '0.286 0.263 0.220', `Verify at ${verifyUrl}`);
   centeredText('F3', 6.6, 71, '0.475 0.439 0.369', `SHA-256  ${sha}`);
   centeredText('F4', 7.2, 44, '0.690 0.455 0.157', 'CERTIFIES UNAIDED MONITORED PERFORMANCE ON CRUCIBLE');
 

@@ -1,5 +1,24 @@
 import type { RunExecutionResult } from '../types/curriculum.ts';
 
+/**
+ * Validates and normalizes a workspace-relative path for Python execution.
+ * Rejects path traversal segments, drive prefixes, and null bytes.
+ */
+export function resolveSafePythonRelPath(rawPath: string): string {
+  if (typeof rawPath !== 'string' || rawPath.includes('\0')) {
+    throw new Error('Invalid file path');
+  }
+  const normalized = rawPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '').trim();
+  if (!normalized || /^[a-zA-Z]:/.test(normalized) || normalized.endsWith('/')) {
+    throw new Error(`Unsafe file path: ${rawPath}`);
+  }
+  const segments = normalized.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    throw new Error(`Path traversal not permitted: ${rawPath}`);
+  }
+  return segments.join('/');
+}
+
 export function translatePythonErrorToFriendlyFeedback(
   rawMessage: string,
   commonMistakes?: Array<{ pattern: string; tip: string }>

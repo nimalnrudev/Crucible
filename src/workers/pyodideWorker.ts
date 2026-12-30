@@ -1,4 +1,8 @@
-import { buildPythonHarness, parseHarnessStdout } from '../utils/pythonFeedback.ts';
+import {
+  buildPythonHarness,
+  parseHarnessStdout,
+  resolveSafePythonRelPath,
+} from '../utils/pythonFeedback.ts';
 import type { ProjectFile, RunExecutionResult } from '../types/curriculum.ts';
 
 interface PyodideFs {
@@ -82,7 +86,7 @@ workerScope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     const userModuleNames: string[] = [];
     for (const file of files) {
       if (file.role === 'test') continue;
-      const cleanRel = file.path.replace(/^\/+/, '');
+      const cleanRel = resolveSafePythonRelPath(file.path);
       const fullPath = `${WORK_ROOT}/${cleanRel}`;
       const dir = fullPath.slice(0, fullPath.lastIndexOf('/'));
       pyodide.FS.mkdirTree(dir);

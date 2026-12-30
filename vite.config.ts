@@ -4,6 +4,41 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+function productionCspPlugin() {
+  const supabaseOrigin = (() => {
+    const raw = process.env.VITE_SUPABASE_URL || 'https://uivzwppitjuqvxluqslp.supabase.co';
+    try {
+      return new URL(raw).origin;
+    } catch {
+      return 'https://uivzwppitjuqvxluqslp.supabase.co';
+    }
+  })();
+
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${supabaseOrigin} https://cdn.jsdelivr.net`,
+    "worker-src 'self' blob: https://cdn.jsdelivr.net",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+
+  return {
+    name: 'crucible-production-csp',
+    transformIndexHtml(html: string, ctx: { server?: unknown }) {
+      if (ctx.server) return html;
+      return html.replace(
+        '<meta name="referrer"',
+        `<meta http-equiv="Content-Security-Policy" content="${csp}" />\n    <meta name="referrer"`
+      );
+    },
+  };
+}
+
 function githubPagesSpaFallbackPlugin() {
   return {
     name: 'crucible-gh-pages-404',
@@ -31,7 +66,7 @@ function resolveViteBasePath(): string {
 
 export default defineConfig({
   base: resolveViteBasePath(),
-  plugins: [react(), tailwindcss(), githubPagesSpaFallbackPlugin()],
+  plugins: [react(), tailwindcss(), productionCspPlugin(), githubPagesSpaFallbackPlugin()],
   worker: {
     format: 'es',
   },

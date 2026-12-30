@@ -8,6 +8,8 @@ import {
 } from '../src/lib/supabaseStore.ts';
 import { deriveDemoLessonXp } from '../src/state/demoStorage.ts';
 import { humanizeAuthError } from '../src/lib/supabase.ts';
+import { resolveSafePythonRelPath } from '../src/utils/pythonFeedback.ts';
+import { generateCertificatePdfBytes } from '../src/utils/certificatePdf.ts';
 
 function scanForSecrets(dirOrFiles: string[]) {
   const forbidden = ['service_role', 'sb_secret_'];
@@ -122,6 +124,50 @@ function main() {
   const fallback = createFallbackProfileFromUser(fakeOAuthUser);
   assert.equal(fallback.learner.fullName, 'Ada Lovelace');
   assert.equal(fallback.learner.isDemo, false);
+
+  // 7. Verify production security hardening (CSP, path traversal guards, pinned CI SHAs, PDF verify URL)
+  assert.ok(idx.includes('Content-Security-Policy'), 'dist/index.html must include CSP meta tag');
+  assert.ok(!idx.includes("'unsafe-eval'"), 'CSP must not permit unsafe-eval');
+  assert.ok(idx.includes('name="referrer"'), 'dist/index.html must set referrer meta policy');
+
+  assert.equal(resolveSafePythonRelPath('main.py'), 'main.py');
+  assert.equal(resolveSafePythonRelPath('/pkg/helpers.py'), 'pkg/helpers.py');
+  assert.throws(() => resolveSafePythonRelPath('../escape.py'));
+  assert.throws(() => resolveSafePythonRelPath('sub/../../escape.py'));
+  assert.throws(() => resolveSafePythonRelPath('C:\\temp\\bad.py'));
+  assert.throws(() => resolveSafePythonRelPath('bad\0.py'));
+
+  const workflowYml = fs.readFileSync(
+    path.resolve(process.cwd(), '.github', 'workflows', 'deploy.yml'),
+    'utf8'
+  );
+  const usesLines = workflowYml.match(/uses:\s*\S+/g) || [];
+  assert.ok(usesLines.length >= 5, 'deploy.yml must use expected GitHub Actions');
+  for (const u of usesLines) {
+    assert.match(u, /@[0-9a-f]{40}$/, `Action must be pinned to 40-char commit SHA: ${u}`);
+  }
+
+  const samplePdfBytes = generateCertificatePdfBytes({
+    id: 'cert-1',
+    slug: 'CRB-TEST-1',
+    recipientName: 'Ada Lovelace',
+    recipientHandle: 'ada',
+    courseTitle: 'Python Basics',
+    scorePct: 98,
+    issuedAt: '2026-12-30T00:00:00.000Z',
+    xpTotal: 500,
+    signatureSha256: 'a'.repeat(64),
+    telemetry: {
+      lessonsCompleted: 48,
+      projectsCompleted: 3,
+      hiddenTestsPassed: 10,
+      hiddenTestsTotal: 10,
+      completionSeconds: 600,
+    },
+  });
+  const pdfText = new TextDecoder().decode(samplePdfBytes);
+  assert.ok(pdfText.includes('/Crucible/verify/CRB-TEST-1'), 'PDF verify URL must match Crucible site');
+  assert.ok(!pdfText.includes('crucible.dev'), 'PDF verify URL must not point to legacy domain');
 
   console.log('ALL SUPABASE CLIENT, BASE PATH & SECURITY CHECKS PASSED!');
 }
