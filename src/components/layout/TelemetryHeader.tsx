@@ -20,6 +20,7 @@ interface TelemetryHeaderProps {
   activeSection: NavSection;
   isDemoMode: boolean;
   syncStatus: SaveSyncStatus;
+  syncErrorDetail?: string;
   onRetrySync: () => void;
   onSelectSection: (s: NavSection) => void;
   onUpdateDisplayName: (displayName: string) => Promise<void>;
@@ -41,6 +42,7 @@ export function TelemetryHeader({
   activeSection,
   isDemoMode,
   syncStatus,
+  syncErrorDetail,
   onRetrySync,
   onSelectSection,
   onUpdateDisplayName,
@@ -91,7 +93,7 @@ export function TelemetryHeader({
               type="button"
               onClick={onRetrySync}
               className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/55 bg-[#451A03]/70 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-[#451A03] cursor-pointer"
-              title="Last save failed — click to retry"
+              title={syncErrorDetail || 'Last save failed — click to retry'}
             >
               <AlertTriangle className="w-3 h-3 text-[#FBBF24]" />
               <span>Couldn't save — Retry</span>

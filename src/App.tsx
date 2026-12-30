@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Sparkles } from 'lucide-react';
 import { ITEM_INDEX_MAP, ORDERED_LESSON_IDS, PROJECT_IDS } from './data/courses/catalog.ts';
 import { stripBasePath, toAppPath } from './lib/routing.ts';
-import { humanizeAuthError, supabase } from './lib/supabase.ts';
+import { humanizeAuthError, humanizeSyncError, supabase } from './lib/supabase.ts';
 import {
   computeStreakFromDates,
   createFallbackProfileFromUser,
@@ -98,6 +98,7 @@ export function App() {
   const [pendingDemoMerge, setPendingDemoMerge] = useState<StoredDemoProgress | null>(null);
   const [mergeBusy, setMergeBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SaveSyncStatus>('idle');
+  const [syncErrorDetail, setSyncErrorDetail] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const pendingWritesRef = useRef<Array<() => Promise<void>>>([]);
 
@@ -203,6 +204,7 @@ export function App() {
         if (!active) return;
         setIsDemoMode(false);
         setAuthNotice('');
+        setSyncErrorDetail('');
         setSyncStatus('saved');
         setProfile(loaded);
         const snap = selectCrucibleSnapshot(loaded);
@@ -213,12 +215,13 @@ export function App() {
         if (countDemoCompleted(existingDemo) > 0) {
           setPendingDemoMerge(existingDemo);
         }
-      } catch {
+      } catch (err) {
         // Keep the verified user signed in even if Step 2 tables haven't been created yet or failed transiently
         if (!active) return;
         setIsDemoMode(false);
         setSyncStatus('error');
-        setProfile(createFallbackProfileFromUser(authedUser));
+        setSyncErrorDetail(humanizeSyncError(err));
+        setProfile((prev) => prev || createFallbackProfileFromUser(authedUser));
       } finally {
         if (active) setAuthReady(true);
       }
@@ -265,6 +268,7 @@ export function App() {
         setIsDemoMode(false);
         setPendingDemoMerge(null);
         setSyncStatus('idle');
+        setSyncErrorDetail('');
         pendingWritesRef.current = [];
         return;
       }
@@ -320,30 +324,53 @@ export function App() {
     navigateTo('/');
   }
 
-  async function enqueueSupabaseWrite(task: () => Promise<void>) {
+  async function flushWriteQueue(queue: Array<() => Promise<void>>) {
     setSyncStatus('saving');
-    try {
-      await task();
-      pendingWritesRef.current = [];
+    setSyncErrorDetail('');
+    for (let i = 0; i < queue.length; i++) {
+      try {
+        await queue[i]();
+      } catch (err) {
+        pendingWritesRef.current = queue.slice(i);
+        setSyncStatus('error');
+        setSyncErrorDetail(humanizeSyncError(err));
+        return false;
+      }
+    }
+    pendingWritesRef.current = [];
+    return true;
+  }
+
+  async function enqueueSupabaseWrite(task: () => Promise<void>) {
+    const ok = await flushWriteQueue([...pendingWritesRef.current, task]);
+    if (ok) {
       setSyncStatus('saved');
-    } catch {
-      pendingWritesRef.current.push(task);
-      setSyncStatus('error');
     }
   }
 
   async function retryPendingSync() {
-    if (pendingWritesRef.current.length === 0) return;
-    setSyncStatus('saving');
-    const tasks = [...pendingWritesRef.current];
+    const queue = [...pendingWritesRef.current];
+    if (queue.length > 0) {
+      const ok = await flushWriteQueue(queue);
+      if (!ok) return;
+    } else {
+      setSyncStatus('saving');
+      setSyncErrorDetail('');
+    }
+
     try {
-      for (const fn of tasks) {
-        await fn();
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) {
+        setSyncStatus('idle');
+        return;
       }
-      pendingWritesRef.current = [];
+      const refreshed = await loadUserProfileFromSupabase(data.user);
+      setProfile(refreshed);
+      setSyncErrorDetail('');
       setSyncStatus('saved');
-    } catch {
+    } catch (err) {
       setSyncStatus('error');
+      setSyncErrorDetail(humanizeSyncError(err));
     }
   }
 
@@ -660,6 +687,7 @@ export function App() {
             activeSection={section}
             isDemoMode={isDemoMode}
             syncStatus={syncStatus}
+            syncErrorDetail={syncErrorDetail}
             onRetrySync={retryPendingSync}
             onSelectSection={setSection}
             onUpdateDisplayName={handleUpdateDisplayName}
@@ -667,6 +695,24 @@ export function App() {
             onGoSignup={() => navigateTo('/signup')}
             onLogout={handleLogout}
           />
+
+          {!isDemoMode && syncStatus === 'error' && syncErrorDetail && (
+            <div className="bg-[#2B1406] border-b border-[#F59E0B]/40 px-4 py-2 text-xs text-[#FDE68A] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
+                <span>
+                  <strong>Sync paused:</strong> {syncErrorDetail}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={retryPendingSync}
+                className="rounded-lg border border-[#F59E0B]/45 bg-[#0B0A09]/70 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-[#0B0A09] cursor-pointer shrink-0"
+              >
+                Retry Now
+              </button>
+            </div>
+          )}
 
           <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
             <InstrumentRail

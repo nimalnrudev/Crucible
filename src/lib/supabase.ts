@@ -57,6 +57,23 @@ export function extractErrorCode(err: unknown): string {
   return '';
 }
 
+export function humanizeSyncError(err: unknown): string {
+  const code = extractErrorCode(err);
+  const raw = extractErrorMessage(err);
+  const lower = raw.toLowerCase();
+
+  if (code === 'PGRST205' || lower.includes('schema cache')) {
+    return 'Supabase tables missing (PGRST205) — run Step 2 SQL in Supabase SQL Editor.';
+  }
+  if (code === '42501' || lower.includes('row-level security')) {
+    return 'Supabase RLS policy rejected write (42501) — verify auth.uid() policies.';
+  }
+  if (lower.includes('failed to fetch') || lower.includes('network')) {
+    return 'Network error while syncing progress — check connection and click Retry.';
+  }
+  return raw ? `Sync error: ${raw}` : 'Could not sync progress to Supabase — click Retry.';
+}
+
 export function humanizeAuthError(err: unknown): string {
   const raw = extractErrorMessage(err);
   const lower = raw.toLowerCase();

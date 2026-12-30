@@ -7,7 +7,7 @@ import {
   resolveUserDisplayName,
 } from '../src/lib/supabaseStore.ts';
 import { deriveDemoLessonXp } from '../src/state/demoStorage.ts';
-import { humanizeAuthError } from '../src/lib/supabase.ts';
+import { humanizeAuthError, humanizeSyncError } from '../src/lib/supabase.ts';
 import { resolveSafePythonRelPath } from '../src/utils/pythonFeedback.ts';
 import { generateCertificatePdfBytes } from '../src/utils/certificatePdf.ts';
 
@@ -168,6 +168,14 @@ function main() {
   const pdfText = new TextDecoder().decode(samplePdfBytes);
   assert.ok(pdfText.includes('/Crucible/verify/CRB-TEST-1'), 'PDF verify URL must match Crucible site');
   assert.ok(!pdfText.includes('crucible.dev'), 'PDF verify URL must not point to legacy domain');
+
+  // 8. Verify clear diagnostic sync error messages (PGRST205 & RLS 42501)
+  assert.ok(
+    humanizeSyncError({ code: 'PGRST205', message: "Could not find the table 'public.profiles' in the schema cache" }).includes('Step 2 SQL')
+  );
+  assert.ok(
+    humanizeSyncError({ code: '42501', message: 'new row violates row-level security policy' }).includes('42501')
+  );
 
   console.log('ALL SUPABASE CLIENT, BASE PATH & SECURITY CHECKS PASSED!');
 }
