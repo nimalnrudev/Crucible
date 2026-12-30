@@ -6,12 +6,12 @@ export const SUPABASE_ANON_KEY =
   import.meta.env?.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_1VInG6glpbo4nwe1kjDLpA_MBMRSYRo';
 
-export type SupportedOAuthProvider = 'google' | 'apple';
+export type SupportedOAuthProvider = 'google' | 'github';
 
 export interface SupabaseAuthProviderStatus {
   email: boolean;
   google: boolean;
-  apple: boolean;
+  github: boolean;
 }
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -29,12 +29,12 @@ export async function fetchEnabledAuthProviders(): Promise<SupabaseAuthProviderS
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
-      external?: { email?: boolean; google?: boolean; apple?: boolean };
+      external?: { email?: boolean; google?: boolean; github?: boolean };
     };
     return {
       email: Boolean(json.external?.email ?? true),
       google: Boolean(json.external?.google),
-      apple: Boolean(json.external?.apple),
+      github: Boolean(json.external?.github),
     };
   } catch {
     return null;

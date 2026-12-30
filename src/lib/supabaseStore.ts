@@ -86,6 +86,8 @@ export function resolveUserDisplayName(user: User): string {
     user.user_metadata?.display_name,
     user.user_metadata?.full_name,
     user.user_metadata?.name,
+    user.user_metadata?.user_name,
+    user.user_metadata?.preferred_username,
     typeof user.user_metadata?.given_name === 'string' &&
     typeof user.user_metadata?.family_name === 'string'
       ? `${user.user_metadata.given_name} ${user.user_metadata.family_name}`

@@ -54,10 +54,10 @@ function GoogleMark() {
   );
 }
 
-function AppleMark() {
+function GitHubMark() {
   return (
     <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.17 1.18a11 11 0 0 1 2.89-.39c.98 0 1.97.13 2.89.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.77.11 3.06.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
     </svg>
   );
 }
@@ -100,7 +100,7 @@ export function AuthView({
     setOauthBusy(provider);
     try {
       const enabled = await fetchEnabledAuthProviders();
-      const label = provider === 'google' ? 'Google' : 'Apple';
+      const label = provider === 'google' ? 'Google' : 'GitHub';
       if (enabled && !enabled[provider]) {
         setErrorMsg(
           `${label} Sign-In is wired in Crucible, but ${label} is not turned on in Supabase Dashboard yet. Enable it under Authentication → Providers → ${label} with callback ${SUPABASE_URL}/auth/v1/callback.`
@@ -337,11 +337,11 @@ export function AuthView({
               <button
                 type="button"
                 disabled={busy || oauthBusy !== null}
-                onClick={() => handleOAuthSignIn('apple')}
+                onClick={() => handleOAuthSignIn('github')}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-[#141210] px-3.5 py-2.5 text-xs font-semibold text-[#F6F1EB] hover:border-[#FF7A18]/50 hover:bg-[#1B1714] cursor-pointer disabled:opacity-60"
               >
-                <AppleMark />
-                <span>{oauthBusy === 'apple' ? 'Connecting...' : 'Continue with Apple'}</span>
+                <GitHubMark />
+                <span>{oauthBusy === 'github' ? 'Connecting...' : 'Continue with GitHub'}</span>
               </button>
             </div>
 

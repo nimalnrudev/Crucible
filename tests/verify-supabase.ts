@@ -102,7 +102,7 @@ function main() {
   );
   assert.ok(humanizeAuthError('Email link is invalid or has expired').includes('expired'));
 
-  // 6. Verify Google/Apple metadata display name resolution & fallback profile
+  // 6. Verify Google/GitHub metadata display name resolution & fallback profile
   const fakeOAuthUser = {
     id: 'user-oauth-1',
     email: 'ada@example.com',
@@ -112,6 +112,13 @@ function main() {
     user_metadata: { full_name: 'Ada Lovelace' },
   } as Parameters<typeof resolveUserDisplayName>[0];
   assert.equal(resolveUserDisplayName(fakeOAuthUser), 'Ada Lovelace');
+  assert.equal(
+    resolveUserDisplayName({
+      ...fakeOAuthUser,
+      user_metadata: { user_name: 'octocat' },
+    }),
+    'octocat'
+  );
   const fallback = createFallbackProfileFromUser(fakeOAuthUser);
   assert.equal(fallback.learner.fullName, 'Ada Lovelace');
   assert.equal(fallback.learner.isDemo, false);

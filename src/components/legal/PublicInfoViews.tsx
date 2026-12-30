@@ -45,10 +45,10 @@ export function PrivacyView({ onBackHome }: { onBackHome: () => void }) {
         </div>
         <h1 className="font-display text-2xl font-bold text-[#F6F1EB]">Privacy Policy</h1>
         <p>
-          Crucible stores your learning account (name, handle, email, linked Google/GitHub/Apple identifier if you use one), Python exercise code, lesson completion progress, payment receipts for the monitored assessment, and verified certificates in its SQLite database solely to run your Python Basics learning path.
+          Crucible stores your learning account (display name, email, or Google/GitHub sign-in identity), lesson and project progress, daily activity dates, and verified certificates in Supabase PostgreSQL protected by Row Level Security solely to run your Python Basics learning path. Python exercises execute locally inside your browser.
         </p>
         <p>
-          Passwords are salted and hashed with <code className="font-mono-tech text-[#FFD09B]">scrypt</code>; sessions use <code className="font-mono-tech text-[#FFD09B]">HttpOnly</code> cookies. We do not sell learner profiles or run advertising trackers. Issued certificates are publicly verifiable by ID at <code className="font-mono-tech text-[#FFD09B]">/verify/:id</code> so anyone you share your certificate with can confirm authenticity.
+          Authentication is handled securely by Supabase Auth. We do not sell learner profiles or run advertising trackers. Issued certificates expose only display name, course title, score, and issue date when checked via <code className="font-mono-tech text-[#FFD09B]">/verify</code> so anyone you share a code with can confirm authenticity.
         </p>
       </section>
     </PublicShell>
