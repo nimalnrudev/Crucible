@@ -30,7 +30,7 @@
     "@vitejs/plugin-react": "^4.4.1",
     "concurrently": "^9.1.2",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.8.3",
+    "typescript": "^7.1.2",
     "vite": "^6.3.5"
   }
 }
