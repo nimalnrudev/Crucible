@@ -169,12 +169,15 @@ function main() {
   assert.ok(pdfText.includes('/Crucible/verify/CRB-TEST-1'), 'PDF verify URL must match Crucible site');
   assert.ok(!pdfText.includes('crucible.dev'), 'PDF verify URL must not point to legacy domain');
 
-  // 8. Verify clear diagnostic sync error messages (PGRST205 & RLS 42501)
+  // 8. Verify clear diagnostic sync error messages (PGRST205, missing GRANT, & RLS 42501)
   assert.ok(
     humanizeSyncError({ code: 'PGRST205', message: "Could not find the table 'public.profiles' in the schema cache" }).includes('Step 2 SQL')
   );
   assert.ok(
-    humanizeSyncError({ code: '42501', message: 'new row violates row-level security policy' }).includes('42501')
+    humanizeSyncError({ code: '42501', message: 'permission denied for table profiles' }).includes('permissions missing')
+  );
+  assert.ok(
+    humanizeSyncError({ code: '42501', message: 'new row violates row-level security policy' }).includes('RLS policy')
   );
 
   console.log('ALL SUPABASE CLIENT, BASE PATH & SECURITY CHECKS PASSED!');

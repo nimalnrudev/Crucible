@@ -65,6 +65,9 @@ export function humanizeSyncError(err: unknown): string {
   if (code === 'PGRST205' || lower.includes('schema cache')) {
     return 'Supabase tables missing (PGRST205) — run Step 2 SQL in Supabase SQL Editor.';
   }
+  if (lower.includes('permission denied')) {
+    return `Supabase table permissions missing (42501): ${raw} — grant SELECT/INSERT/UPDATE to authenticated in SQL Editor.`;
+  }
   if (code === '42501' || lower.includes('row-level security')) {
     return 'Supabase RLS policy rejected write (42501) — verify auth.uid() policies.';
   }
