@@ -81,12 +81,56 @@ function deriveHandle(displayName: string, email?: string): string {
   return base || 'learner';
 }
 
+export function resolveUserDisplayName(user: User): string {
+  const candidates = [
+    user.user_metadata?.display_name,
+    user.user_metadata?.full_name,
+    user.user_metadata?.name,
+    typeof user.user_metadata?.given_name === 'string' &&
+    typeof user.user_metadata?.family_name === 'string'
+      ? `${user.user_metadata.given_name} ${user.user_metadata.family_name}`
+      : user.user_metadata?.given_name,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw.trim();
+    }
+  }
+  return user.email?.split('@')[0] || 'Crucible Learner';
+}
+
+export function createFallbackProfileFromUser(user: User): CrucibleProfileState {
+  const displayName = resolveUserDisplayName(user);
+  const capstoneKey = `crucible:capstone:${user.id}`;
+  const savedCapstone =
+    typeof localStorage !== 'undefined' ? localStorage.getItem(capstoneKey) || 'cap-habit' : 'cap-habit';
+  return {
+    learner: {
+      id: user.id,
+      fullName: displayName,
+      handle: deriveHandle(displayName, user.email),
+      email: user.email,
+      cohortLabel: 'Python Basics · Supabase Account',
+      isDemo: false,
+    },
+    xp: 0,
+    streakDays: 0,
+    activityDates: [],
+    timeDecayOffsetDays: 0,
+    selectedCapstoneOptionId: savedCapstone,
+    assessmentUnlocked: false,
+    assessmentPassed: false,
+    assessmentPaid: false,
+    assessmentScorePct: 0,
+    progress: {},
+    certificate: null,
+    syncRevision: 1,
+    lastSyncedFrom: 'profile',
+  };
+}
+
 export async function loadUserProfileFromSupabase(user: User): Promise<CrucibleProfileState> {
-  const metaName =
-    typeof user.user_metadata?.display_name === 'string'
-      ? user.user_metadata.display_name.trim()
-      : '';
-  const fallbackName = metaName || user.email?.split('@')[0] || 'Crucible Learner';
+  const fallbackName = resolveUserDisplayName(user);
 
   const [profileRes, lessonsRes, projectsRes, activityRes, certRes] = await Promise.all([
     supabase

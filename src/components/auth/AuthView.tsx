@@ -1,8 +1,24 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Flame, Play, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Flame,
+  MailCheck,
+  Play,
+  ShieldCheck,
+} from 'lucide-react';
 import { CRUCIBLE_MOTTO, FREE_LEARNING_PROMISE } from '../../data/courses/courseStructure.ts';
 import { toAppFullUrl } from '../../lib/routing.ts';
-import { humanizeAuthError, supabase } from '../../lib/supabase.ts';
+import {
+  fetchEnabledAuthProviders,
+  humanizeAuthError,
+  supabase,
+  SUPABASE_URL,
+  type SupportedOAuthProvider,
+} from '../../lib/supabase.ts';
 import { CrucibleLogo } from '../common/ForgeArtwork.tsx';
 
 interface AuthViewProps {
@@ -11,6 +27,39 @@ interface AuthViewProps {
   onStartDemoPreview: () => void;
   onBackHome: () => void;
   onResetComplete?: () => void;
+  initialError?: string;
+  onClearAuthNotice?: () => void;
+}
+
+function GoogleMark() {
+  return (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.04-4.38 3.04-7.48 0-.72-.06-1.41-.19-2.08H12z"
+      />
+      <path
+        fill="#4285F4"
+        d="M12 22c2.75 0 5.06-.91 6.74-2.47l-3.3-2.56c-.91.61-2.08.98-3.44.98-2.64 0-4.88-1.78-5.68-4.18H2.9v2.63C4.57 19.72 8.01 22 12 22z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M6.32 13.77A5.95 5.95 0 0 1 6 12c0-.62.11-1.22.32-1.77V7.6H2.9A9.96 9.96 0 0 0 2 12c0 1.61.39 3.13 1.08 4.4l3.24-2.63z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 6.05c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 2.99 14.75 2 12 2 8.01 2 4.57 4.28 2.9 7.6l3.42 2.63C7.12 7.83 9.36 6.05 12 6.05z"
+      />
+    </svg>
+  );
+}
+
+function AppleMark() {
+  return (
+    <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+    </svg>
+  );
 }
 
 export function AuthView({
@@ -19,6 +68,8 @@ export function AuthView({
   onStartDemoPreview,
   onBackHome,
   onResetComplete,
+  initialError = '',
+  onClearAuthNotice,
 }: AuthViewProps) {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -26,13 +77,87 @@ export function AuthView({
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [oauthBusy, setOauthBusy] = useState<SupportedOAuthProvider | null>(null);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [canResendConfirmation, setCanResendConfirmation] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(initialError);
   const [infoMsg, setInfoMsg] = useState('');
+
+  useEffect(() => {
+    if (initialError) {
+      setErrorMsg(initialError);
+    }
+  }, [initialError]);
+
+  function clearNotices() {
+    setErrorMsg('');
+    setInfoMsg('');
+    onClearAuthNotice?.();
+  }
+
+  async function handleOAuthSignIn(provider: SupportedOAuthProvider) {
+    clearNotices();
+    setOauthBusy(provider);
+    try {
+      const enabled = await fetchEnabledAuthProviders();
+      const label = provider === 'google' ? 'Google' : 'Apple';
+      if (enabled && !enabled[provider]) {
+        setErrorMsg(
+          `${label} Sign-In is wired in Crucible, but ${label} is not turned on in Supabase Dashboard yet. Enable it under Authentication → Providers → ${label} with callback ${SUPABASE_URL}/auth/v1/callback.`
+        );
+        return;
+      }
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: toAppFullUrl('/academy'),
+        },
+      });
+      if (error) {
+        setErrorMsg(humanizeAuthError(error));
+      }
+    } catch (err) {
+      setErrorMsg(humanizeAuthError(err));
+    } finally {
+      setOauthBusy(null);
+    }
+  }
+
+  async function handleResendConfirmation() {
+    const targetEmail = email.trim();
+    if (!targetEmail) {
+      setErrorMsg('Enter your email address above first so we can resend your verification link.');
+      return;
+    }
+    setResendBusy(true);
+    setErrorMsg('');
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: targetEmail,
+        options: {
+          emailRedirectTo: toAppFullUrl('/academy'),
+        },
+      });
+      if (error) {
+        setErrorMsg(humanizeAuthError(error));
+        return;
+      }
+      setInfoMsg(
+        `Verification email resent to ${targetEmail}. Check your inbox and spam folder, and confirm Authentication → URL Configuration in Supabase allows this site URL.`
+      );
+    } catch (err) {
+      setErrorMsg(humanizeAuthError(err));
+    } finally {
+      setResendBusy(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErrorMsg('');
-    setInfoMsg('');
+    clearNotices();
+    setCanResendConfirmation(false);
 
     if (mode === 'signup') {
       if (displayName.trim().length < 2) {
@@ -58,8 +183,9 @@ export function AuthView({
           return;
         }
         if (data.user && !data.session) {
+          setCanResendConfirmation(true);
           setInfoMsg(
-            'Account created! Check your email inbox and click the confirmation link before logging in.'
+            'Account created! Check your email inbox (and spam) and click the confirmation link before logging in.'
           );
         }
       } catch (err) {
@@ -78,7 +204,11 @@ export function AuthView({
           password,
         });
         if (error) {
-          setErrorMsg(humanizeAuthError(error));
+          const msg = humanizeAuthError(error);
+          setErrorMsg(msg);
+          if (msg.toLowerCase().includes('verify your email')) {
+            setCanResendConfirmation(true);
+          }
         }
       } catch (err) {
         setErrorMsg(humanizeAuthError(err));
@@ -161,8 +291,8 @@ export function AuthView({
             <button
               type="button"
               onClick={() => {
-                setErrorMsg('');
-                setInfoMsg('');
+                clearNotices();
+                setCanResendConfirmation(false);
                 onSwitchMode('login');
               }}
               className={`rounded-lg py-2 cursor-pointer transition-colors ${
@@ -176,8 +306,8 @@ export function AuthView({
             <button
               type="button"
               onClick={() => {
-                setErrorMsg('');
-                setInfoMsg('');
+                clearNotices();
+                setCanResendConfirmation(false);
                 onSwitchMode('signup');
               }}
               className={`rounded-lg py-2 cursor-pointer transition-colors ${
@@ -191,22 +321,78 @@ export function AuthView({
           </div>
         )}
 
+        {(mode === 'login' || mode === 'signup') && (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={busy || oauthBusy !== null}
+                onClick={() => handleOAuthSignIn('google')}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-[#141210] px-3.5 py-2.5 text-xs font-semibold text-[#F6F1EB] hover:border-[#FF7A18]/50 hover:bg-[#1B1714] cursor-pointer disabled:opacity-60"
+              >
+                <GoogleMark />
+                <span>{oauthBusy === 'google' ? 'Connecting...' : 'Continue with Google'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || oauthBusy !== null}
+                onClick={() => handleOAuthSignIn('apple')}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-[#141210] px-3.5 py-2.5 text-xs font-semibold text-[#F6F1EB] hover:border-[#FF7A18]/50 hover:bg-[#1B1714] cursor-pointer disabled:opacity-60"
+              >
+                <AppleMark />
+                <span>{oauthBusy === 'apple' ? 'Connecting...' : 'Continue with Apple'}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#8A817A]">
+              <span className="h-px flex-1 bg-white/[0.08]" />
+              <span>or with email</span>
+              <span className="h-px flex-1 bg-white/[0.08]" />
+            </div>
+          </div>
+        )}
+
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-xl border border-[#F59E0B]/45 bg-[#451A03]/45 px-3.5 py-2.5 text-xs text-[#FDE68A] leading-relaxed"
+            className="rounded-xl border border-[#F59E0B]/45 bg-[#451A03]/45 px-3.5 py-2.5 text-xs text-[#FDE68A] space-y-2 leading-relaxed"
           >
-            {errorMsg}
+            <div>{errorMsg}</div>
+            {canResendConfirmation && (mode === 'login' || mode === 'signup') && (
+              <button
+                type="button"
+                disabled={resendBusy}
+                onClick={handleResendConfirmation}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/40 bg-[#0B0A09]/70 px-2.5 py-1 text-[11px] font-semibold text-[#FDE68A] hover:bg-[#0B0A09] cursor-pointer disabled:opacity-60"
+              >
+                <MailCheck className="w-3.5 h-3.5" />
+                <span>{resendBusy ? 'Sending...' : 'Resend verification email'}</span>
+              </button>
+            )}
           </div>
         )}
 
         {infoMsg && (
           <div
             role="status"
-            className="rounded-xl border border-[#34D399]/35 bg-[#064E3B]/25 px-3.5 py-2.5 text-xs text-[#D1FAE5] flex items-start gap-2 leading-relaxed"
+            className="rounded-xl border border-[#34D399]/35 bg-[#064E3B]/25 px-3.5 py-2.5 text-xs text-[#D1FAE5] space-y-2 leading-relaxed"
           >
-            <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" />
-            <span>{infoMsg}</span>
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" />
+              <span>{infoMsg}</span>
+            </div>
+            {canResendConfirmation && (
+              <button
+                type="button"
+                disabled={resendBusy}
+                onClick={handleResendConfirmation}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#34D399]/35 bg-[#0B0A09]/70 px-2.5 py-1 text-[11px] font-semibold text-[#A7F3D0] hover:bg-[#0B0A09] cursor-pointer disabled:opacity-60"
+              >
+                <MailCheck className="w-3.5 h-3.5" />
+                <span>{resendBusy ? 'Sending...' : 'Resend verification email'}</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -276,8 +462,8 @@ export function AuthView({
                   <button
                     type="button"
                     onClick={() => {
-                      setErrorMsg('');
-                      setInfoMsg('');
+                      clearNotices();
+                      setCanResendConfirmation(false);
                       onSwitchMode('forgot-password');
                     }}
                     className="text-[11px] font-medium text-[#FFB347] hover:underline cursor-pointer"
@@ -329,7 +515,7 @@ export function AuthView({
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || oauthBusy !== null}
             className="ember-button w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold cursor-pointer disabled:opacity-60"
           >
             <span>
@@ -350,8 +536,7 @@ export function AuthView({
             <button
               type="button"
               onClick={() => {
-                setErrorMsg('');
-                setInfoMsg('');
+                clearNotices();
                 onSwitchMode('login');
               }}
               className="w-full text-center text-xs font-semibold text-[#C7BDB4] hover:text-white cursor-pointer"

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { computeStreakFromDates } from '../src/lib/supabaseStore.ts';
+import {
+  computeStreakFromDates,
+  createFallbackProfileFromUser,
+  resolveUserDisplayName,
+} from '../src/lib/supabaseStore.ts';
 import { deriveDemoLessonXp } from '../src/state/demoStorage.ts';
 import { humanizeAuthError } from '../src/lib/supabase.ts';
 
@@ -89,6 +93,24 @@ function main() {
   // 5. Verify friendly auth messages (no raw provider errors)
   assert.ok(humanizeAuthError('User already registered').includes('already has an account'));
   assert.ok(humanizeAuthError('Invalid login credentials').includes('Incorrect email or password'));
+  assert.ok(
+    humanizeAuthError('Unsupported provider: provider is not enabled').includes('not turned on')
+  );
+  assert.ok(humanizeAuthError('Email link is invalid or has expired').includes('expired'));
+
+  // 6. Verify Google/Apple metadata display name resolution & fallback profile
+  const fakeOAuthUser = {
+    id: 'user-oauth-1',
+    email: 'ada@example.com',
+    app_metadata: {},
+    aud: 'authenticated',
+    created_at: '2026-12-30T00:00:00.000Z',
+    user_metadata: { full_name: 'Ada Lovelace' },
+  } as Parameters<typeof resolveUserDisplayName>[0];
+  assert.equal(resolveUserDisplayName(fakeOAuthUser), 'Ada Lovelace');
+  const fallback = createFallbackProfileFromUser(fakeOAuthUser);
+  assert.equal(fallback.learner.fullName, 'Ada Lovelace');
+  assert.equal(fallback.learner.isDemo, false);
 
   console.log('ALL SUPABASE CLIENT, BASE PATH & SECURITY CHECKS PASSED!');
 }

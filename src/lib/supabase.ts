@@ -1,10 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL =
+export const SUPABASE_URL =
   import.meta.env?.VITE_SUPABASE_URL || 'https://uivzwppitjuqvxluqslp.supabase.co';
-const SUPABASE_ANON_KEY =
+export const SUPABASE_ANON_KEY =
   import.meta.env?.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_1VInG6glpbo4nwe1kjDLpA_MBMRSYRo';
+
+export type SupportedOAuthProvider = 'google' | 'apple';
+
+export interface SupabaseAuthProviderStatus {
+  email: boolean;
+  google: boolean;
+  apple: boolean;
+}
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
@@ -14,15 +22,43 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   },
 });
 
+export async function fetchEnabledAuthProviders(): Promise<SupabaseAuthProviderStatus | null> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_ANON_KEY },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      external?: { email?: boolean; google?: boolean; apple?: boolean };
+    };
+    return {
+      email: Boolean(json.external?.email ?? true),
+      google: Boolean(json.external?.google),
+      apple: Boolean(json.external?.apple),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function extractErrorMessage(err: unknown): string {
+  if (typeof err === 'string') return err;
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object' && 'message' in err && typeof err.message === 'string') {
+    return err.message;
+  }
+  return '';
+}
+
+export function extractErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
+    return err.code;
+  }
+  return '';
+}
+
 export function humanizeAuthError(err: unknown): string {
-  const raw =
-    typeof err === 'string'
-      ? err
-      : err instanceof Error
-      ? err.message
-      : typeof (err as { message?: string })?.message === 'string'
-      ? (err as { message: string }).message
-      : '';
+  const raw = extractErrorMessage(err);
   const lower = raw.toLowerCase();
 
   if (lower.includes('already registered') || lower.includes('user already exists')) {
@@ -32,19 +68,34 @@ export function humanizeAuthError(err: unknown): string {
     return 'Incorrect email or password. Please check and try again.';
   }
   if (lower.includes('email not confirmed')) {
-    return 'Check your email inbox and confirm your address before logging in.';
+    return 'Verify your email first — check your inbox (or spam folder) for the Crucible confirmation link, or click Resend below.';
+  }
+  if (lower.includes('unsupported provider') || lower.includes('provider is not enabled')) {
+    return 'This sign-in provider is not turned on in Supabase Dashboard yet (Authentication → Providers).';
+  }
+  if (lower.includes('access_denied')) {
+    return 'Sign-in or email confirmation did not complete. Please try again.';
   }
   if (lower.includes('password should be at least') || lower.includes('weak_password')) {
     return 'Choose a password with at least 6 characters.';
   }
-  if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('over_email_send_rate_limit')) {
-    return 'Too many attempts — wait a minute and try again.';
+  if (
+    lower.includes('rate limit') ||
+    lower.includes('too many requests') ||
+    lower.includes('over_email_send_rate_limit')
+  ) {
+    return 'Too many attempts or confirmation emails sent — wait a few minutes and try again.';
   }
   if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
     return 'Please enter a valid email address.';
   }
-  if (lower.includes('expired') || lower.includes('otp_expired') || lower.includes('token has expired')) {
-    return 'This reset link has expired. Request a fresh password reset email.';
+  if (
+    lower.includes('expired') ||
+    lower.includes('otp_expired') ||
+    lower.includes('token has expired') ||
+    lower.includes('email link is invalid')
+  ) {
+    return 'This confirmation or reset link has expired or was already used. Request a fresh email link below.';
   }
   if (lower.includes('same password')) {
     return 'Choose a new password that differs from your current password.';

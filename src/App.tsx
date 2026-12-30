@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Sparkles } from 'lucide-react';
 import { ITEM_INDEX_MAP, ORDERED_LESSON_IDS, PROJECT_IDS } from './data/courses/catalog.ts';
 import { stripBasePath, toAppPath } from './lib/routing.ts';
-import { supabase } from './lib/supabase.ts';
+import { humanizeAuthError, supabase } from './lib/supabase.ts';
 import {
   computeStreakFromDates,
+  createFallbackProfileFromUser,
   loadUserProfileFromSupabase,
   mergeDemoProgressIntoSupabase,
   saveLessonProgressToSupabase,
@@ -97,6 +98,7 @@ export function App() {
   const [pendingDemoMerge, setPendingDemoMerge] = useState<StoredDemoProgress | null>(null);
   const [mergeBusy, setMergeBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SaveSyncStatus>('idle');
+  const [authNotice, setAuthNotice] = useState('');
   const pendingWritesRef = useRef<Array<() => Promise<void>>>([]);
 
   const snapshot = useMemo(() => (profile ? selectCrucibleSnapshot(profile) : null), [profile]);
@@ -136,6 +138,51 @@ export function App() {
   useEffect(() => {
     let active = true;
 
+    function readUrlAuthParams(): {
+      errorMsg: string;
+      tokenHash: string | null;
+      otpType: string | null;
+    } {
+      const search = new URLSearchParams(window.location.search);
+      const hashStr = window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.hash;
+      const hash = new URLSearchParams(hashStr);
+      const rawErr =
+        search.get('error_description') ||
+        hash.get('error_description') ||
+        search.get('error') ||
+        hash.get('error') ||
+        search.get('error_code') ||
+        hash.get('error_code') ||
+        '';
+      const tokenHash = search.get('token_hash');
+      const otpType = search.get('type');
+      return {
+        errorMsg: rawErr ? humanizeAuthError(rawErr) : '',
+        tokenHash,
+        otpType,
+      };
+    }
+
+    function stripAuthParamsFromUrl() {
+      const url = new URL(window.location.href);
+      let changed = false;
+      for (const key of ['error', 'error_code', 'error_description', 'token_hash', 'type']) {
+        if (url.searchParams.has(key)) {
+          url.searchParams.delete(key);
+          changed = true;
+        }
+      }
+      if (url.hash.includes('error=') || url.hash.includes('error_description=')) {
+        url.hash = '';
+        changed = true;
+      }
+      if (changed) {
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    }
+
     async function hydrateSession(userId?: string) {
       if (!userId) {
         if (!active) return;
@@ -144,15 +191,19 @@ export function App() {
         return;
       }
 
+      const { data: userRes } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+      const authedUser = userRes?.user;
+      if (!active || !authedUser) {
+        if (active) setAuthReady(true);
+        return;
+      }
+
       try {
-        const { data } = await supabase.auth.getUser();
-        if (!active || !data.user) {
-          if (active) setAuthReady(true);
-          return;
-        }
-        const loaded = await loadUserProfileFromSupabase(data.user);
+        const loaded = await loadUserProfileFromSupabase(authedUser);
         if (!active) return;
         setIsDemoMode(false);
+        setAuthNotice('');
+        setSyncStatus('saved');
         setProfile(loaded);
         const snap = selectCrucibleSnapshot(loaded);
         setSelectedItemId((prev) => (ITEM_INDEX_MAP[prev] ? prev : snap.currentItemId));
@@ -163,15 +214,45 @@ export function App() {
           setPendingDemoMerge(existingDemo);
         }
       } catch {
-        // Keep session user visible even if table load errored transiently
+        // Keep the verified user signed in even if Step 2 tables haven't been created yet or failed transiently
+        if (!active) return;
+        setIsDemoMode(false);
+        setSyncStatus('error');
+        setProfile(createFallbackProfileFromUser(authedUser));
       } finally {
         if (active) setAuthReady(true);
       }
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      hydrateSession(data.session?.user?.id);
-    });
+    async function bootstrapAuth() {
+      const urlAuth = readUrlAuthParams();
+      if (urlAuth.errorMsg) {
+        setAuthNotice(urlAuth.errorMsg);
+        stripAuthParamsFromUrl();
+      } else if (
+        urlAuth.tokenHash &&
+        urlAuth.otpType &&
+        ['signup', 'email', 'recovery', 'magiclink', 'email_change'].includes(urlAuth.otpType)
+      ) {
+        const { error: otpErr } = await supabase.auth.verifyOtp({
+          token_hash: urlAuth.tokenHash,
+          type: urlAuth.otpType as 'signup' | 'email' | 'recovery' | 'magiclink' | 'email_change',
+        });
+        stripAuthParamsFromUrl();
+        if (otpErr && active) {
+          setAuthNotice(humanizeAuthError(otpErr));
+        }
+      }
+
+      const { data, error } = await supabase.auth.getSession();
+      if (error && active && !urlAuth.errorMsg) {
+        setAuthNotice(humanizeAuthError(error));
+        stripAuthParamsFromUrl();
+      }
+      await hydrateSession(data.session?.user?.id);
+    }
+
+    bootstrapAuth();
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
@@ -501,6 +582,8 @@ export function App() {
           onStartDemoPreview={startDemoPreview}
           onBackHome={() => navigateTo('/')}
           onResetComplete={() => navigateTo('/academy')}
+          initialError={authNotice}
+          onClearAuthNotice={() => setAuthNotice('')}
         />
       )}
 

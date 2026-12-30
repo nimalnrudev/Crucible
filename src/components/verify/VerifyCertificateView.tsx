@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CRUCIBLE_MOTTO } from '../../data/courses/courseStructure.ts';
+import { extractErrorCode, extractErrorMessage } from '../../lib/supabase.ts';
 import { verifyCertificatePublicRpc } from '../../lib/supabaseStore.ts';
 import type { PublicCertificateLookupResult, VerificationCertificate } from '../../types/curriculum.ts';
 import { downloadCertificatePdf } from '../../utils/certificatePdf.ts';
@@ -36,6 +37,7 @@ export function VerifyCertificateView({
   const [loading, setLoading] = useState(Boolean(initialSlug));
   const [result, setResult] = useState<PublicCertificateLookupResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [errorTitle, setErrorTitle] = useState('Not Found');
   const [downloaded, setDownloaded] = useState(false);
 
   async function lookup(targetCode: string) {
@@ -51,15 +53,26 @@ export function VerifyCertificateView({
       const found = await verifyCertificatePublicRpc(clean);
       if (!found) {
         setResult(null);
-        setErrorMsg('Certificate not found or revoked. Double-check the verification code.');
+        setErrorTitle('Certificate Not Found');
+        setErrorMsg('No active certificate matches that verification code. Check for typos or revoked status.');
       } else {
         setResult(found);
       }
     } catch (err) {
       setResult(null);
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to check certificate right now.'
-      );
+      const code = extractErrorCode(err);
+      const msg = extractErrorMessage(err);
+      if (code === 'PGRST202' || msg.includes('verify_certificate')) {
+        setErrorTitle('Verification Database Setup Needed');
+        setErrorMsg(
+          'The public.verify_certificate(code) RPC function is not installed in Supabase yet. Run the Step 2 SQL schema in Supabase SQL Editor first.'
+        );
+      } else {
+        setErrorTitle('Unable to Verify Right Now');
+        setErrorMsg(
+          msg || 'Could not reach the certificate verification service. Please check your connection and try again.'
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -170,7 +183,7 @@ export function VerifyCertificateView({
           <section className="forge-card p-6 flex items-start gap-3 border-[#F59E0B]/40">
             <ShieldAlert className="w-5 h-5 text-[#FBBF24] shrink-0 mt-0.5" />
             <div className="space-y-1 text-sm">
-              <div className="font-bold text-[#FDE68A]">Not Found</div>
+              <div className="font-bold text-[#FDE68A]">{errorTitle}</div>
               <p className="text-xs text-[#C7BDB4] m-0">{errorMsg}</p>
             </div>
           </section>
