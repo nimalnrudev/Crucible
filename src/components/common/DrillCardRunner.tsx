@@ -73,10 +73,8 @@ export function PredictOutputCard({
       : null;
 
   return (
-    <div className="space-y-4">
-      <div className="h-[155px]">
-        <CodeEditor value={code} readOnly fileName="predict.py" language="python" />
-      </div>
+    <div className="space-y-3.5 sm:space-y-4">
+      <CodeEditor value={code} readOnly compact fileName="predict.py" language="python" />
 
       <div className="space-y-2.5">
         <div className="text-sm font-semibold text-[#F6F1EB]">{prompt}</div>
@@ -149,7 +147,7 @@ export function PredictOutputCard({
             <button
               type="button"
               onClick={onAction}
-              className="ember-button px-4 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0"
+              className="ember-button w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0 text-center"
             >
               {actionLabel}
             </button>
@@ -426,7 +424,7 @@ export function InteractiveBuildCard({
             <button
               type="button"
               onClick={onAction}
-              className="ember-button px-4 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0"
+              className="ember-button w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0 text-center"
             >
               {actionLabel}
             </button>

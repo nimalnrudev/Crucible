@@ -66,7 +66,7 @@ export function HomeView({
 
   return (
     <div className="home-canvas h-full overflow-y-auto">
-      <div className="home-layout mx-auto max-w-[1440px] space-y-5 px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+      <div className="home-layout mx-auto max-w-[1440px] space-y-4 sm:space-y-5 px-3.5 py-3.5 pb-20 sm:px-6 md:pb-6 lg:px-8 lg:py-5">
         {/* Top Hero Course Banner */}
         <section className="home-course-banner relative overflow-hidden rounded-[22px] border border-[#FF7A18]/28 px-5 py-5 sm:px-7">
           <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

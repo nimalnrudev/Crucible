@@ -116,8 +116,8 @@ export function DossierView({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl space-y-6 pb-10">
+    <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5 sm:space-y-6 pb-20 md:pb-10">
         {/* Top Journey Header */}
         <section className="forge-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -365,10 +365,10 @@ export function DossierView({
                   type="button"
                   disabled={!cert}
                   onClick={handleDownloadPdf}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold ${
+                  className={`w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold ${
                     cert
                       ? 'ember-button cursor-pointer'
-                      : 'border border-white/[0.08] bg-[#141210] text-[#78716C] cursor-not-allowed'
+                      : 'border border-white/[0.1] bg-[#141210] text-[#A89E96] cursor-not-allowed'
                   }`}
                 >
                   {downloadedPdf ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}

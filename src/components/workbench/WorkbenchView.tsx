@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -105,6 +105,7 @@ export function WorkbenchView({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [execution, setExecution] = useState<RunExecutionResult | null>(null);
+  const outputRef = useRef<HTMLDivElement | null>(null);
 
   // Studio mode state
   const [sStep, setSStep] = useState<StudioStep>('learn');
@@ -240,6 +241,11 @@ export function WorkbenchView({
         commonMistakes,
       });
       setExecution(executionResult);
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        setTimeout(() => {
+          outputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 60);
+      }
       await onRecordExecution({
         itemId: item.id,
         kind: item.kind,
@@ -308,13 +314,13 @@ export function WorkbenchView({
         : undefined;
 
     return (
-      <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-5xl space-y-5 pb-10">
+      <div className="flex-1 overflow-y-auto px-3 py-3 sm:px-6 sm:py-5 lg:px-8">
+        <div className="mx-auto max-w-5xl space-y-3.5 sm:space-y-5 pb-20 md:pb-10">
           {/* Top Lesson Header Card */}
-          <div className="forge-card p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-[#FFB347]">
+          <div className="forge-card p-3.5 sm:p-6 space-y-3 sm:space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="inline-flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium text-[#FFB347]">
                   <span className="rounded-full border border-[#FF7A18]/35 bg-[#FF6A00]/15 px-2.5 py-0.5 font-semibold">
                     Unit {item.unitNumber} · {item.unitTitle}
                   </span>
@@ -326,18 +332,18 @@ export function WorkbenchView({
                     ~{item.estimatedMinutes} min
                   </span>
                 </div>
-                <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F6F1EB] tracking-tight">
+                <h1 className="font-display text-xl sm:text-3xl font-bold text-[#F6F1EB] tracking-tight">
                   {item.title}
                 </h1>
-                <p className="text-sm text-[#C7BDB4]">{item.subtitle}</p>
+                <p className="text-xs sm:text-sm text-[#C7BDB4]">{item.subtitle}</p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A18]/35 bg-[#191411] px-3 py-1.5 text-xs font-bold text-[#FFB347]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FF7A18]/35 bg-[#191411] px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-bold text-[#FFB347]">
                   <Zap className="w-3.5 h-3.5 fill-current text-[#FF7A18]" />+{item.xpReward} XP
                 </span>
                 {itemStatus === 'completed' && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#34D399]/40 bg-[#064E3B]/35 px-3 py-1.5 text-xs font-semibold text-[#A7F3D0]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#34D399]/40 bg-[#064E3B]/35 px-2.5 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-[#A7F3D0]">
                     <Check className="w-3.5 h-3.5" />
                     Done
                   </span>
@@ -346,7 +352,7 @@ export function WorkbenchView({
             </div>
 
             {/* Linear Beginner Progress Rail */}
-            <nav aria-label="Lesson steps" className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
+            <nav aria-label="Lesson steps" className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2 pt-0.5">
               {BEGINNER_STEPS.map((st, idx) => {
                 const active = st.id === bStep;
                 const passed = idx < stepIdx || (st.id === 'win' && itemStatus === 'completed');
@@ -359,7 +365,7 @@ export function WorkbenchView({
                         setBStep(st.id);
                       }
                     }}
-                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold text-center transition-colors cursor-pointer ${
+                    className={`rounded-xl border px-2 py-1.5 sm:px-2.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-center transition-colors cursor-pointer ${
                       active
                         ? 'ember-button border-transparent text-[#140B06]'
                         : passed
@@ -376,14 +382,14 @@ export function WorkbenchView({
 
           {/* Step 1: Analogy */}
           {bStep === 'analogy' && (
-            <section className="forge-card-glow p-5 sm:p-7 space-y-5">
-              <div className="flex flex-col md:flex-row md:items-center gap-6">
-                <div className="flex-1 space-y-3">
+            <section className="forge-card-glow p-4 sm:p-7 space-y-4 sm:space-y-5">
+              <div className="flex flex-col md:flex-row md:items-center gap-4 sm:gap-6">
+                <div className="flex-1 space-y-2 sm:space-y-3">
                   <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
                     <Lightbulb className="w-4 h-4" />
                     <span>Big Idea First</span>
                   </div>
-                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F6F1EB]">
+                  <h2 className="font-display text-lg sm:text-2xl font-bold text-[#F6F1EB]">
                     {b.analogyHeadline}
                   </h2>
                   <p className="text-sm sm:text-base text-[#E7DFD7] leading-relaxed">
@@ -391,16 +397,16 @@ export function WorkbenchView({
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#FF7A18]/25 bg-[#0D0B0A] p-4 flex items-center justify-center shrink-0">
+                <div className="rounded-2xl border border-[#FF7A18]/25 bg-[#0D0B0A] p-3 sm:p-4 flex items-center justify-center shrink-0">
                   <LessonAnalogyVisual kind={b.analogyVisual} />
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2">
+              <div className="flex justify-end pt-1">
                 <button
                   type="button"
                   onClick={() => setBStep('example')}
-                  className="ember-button inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
+                  className="ember-button w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
                 >
                   <span>See a Tiny Example</span>
                   <ArrowRight className="w-4 h-4" />
@@ -411,19 +417,17 @@ export function WorkbenchView({
 
           {/* Step 2: Tiny Example */}
           {bStep === 'example' && (
-            <section className="forge-card p-5 sm:p-7 space-y-5">
+            <section className="forge-card p-4 sm:p-7 space-y-4 sm:space-y-5">
               <div className="space-y-1">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
                   Step 2 · Look Closely
                 </div>
-                <h2 className="font-display text-xl font-bold text-[#F6F1EB]">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-[#F6F1EB]">
                   Tiny Example
                 </h2>
               </div>
 
-              <div className="h-[165px]">
-                <CodeEditor value={b.tinyExampleCode} readOnly fileName="example.py" language="python" />
-              </div>
+              <CodeEditor value={b.tinyExampleCode} readOnly compact fileName="example.py" language="python" />
 
               <div className="rounded-2xl border border-white/[0.08] bg-[#100E0C] p-4 text-sm text-[#E7DFD7] leading-relaxed">
                 <InlineCodeText text={b.tinyExampleCaption} />
@@ -535,12 +539,12 @@ export function WorkbenchView({
 
           {/* Step 5: Safe Practice Box (1-3 Lines + Immediate Visible Output) */}
           {bStep === 'write' && (
-            <section className="forge-card p-5 sm:p-7 space-y-5">
-              <div className="space-y-2">
+            <section className="forge-card p-4 sm:p-7 space-y-4 sm:space-y-5">
+              <div className="space-y-1.5 sm:space-y-2">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
                   Step 5 · Your Turn to Write Code
                 </div>
-                <h2 className="font-display text-xl font-bold text-[#F6F1EB]">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-[#F6F1EB]">
                   Try It Yourself
                 </h2>
                 <p className="text-sm sm:text-base text-[#E7DFD7] leading-relaxed">
@@ -549,7 +553,7 @@ export function WorkbenchView({
               </div>
 
               {/* Wrapping Syntax Reminder — Zero Clipped Code / Zero Horizontal Scroll */}
-              <div className="rounded-2xl border border-[#FF7A18]/25 bg-[#16110D] p-4 space-y-1.5">
+              <div className="rounded-2xl border border-[#FF7A18]/25 bg-[#16110D] p-3 sm:p-4 space-y-1">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#FFB347]">
                   Pattern Reminder
                 </div>
@@ -559,10 +563,11 @@ export function WorkbenchView({
               </div>
 
               {/* Clean Single-File Editor Box (No Files drawer, No CLI, No JSON) */}
-              <div className="h-[220px]">
+              <div className="h-[148px] sm:h-[220px]">
                 <CodeEditor
                   value={mainCode}
                   onChange={(next) => setFiles([{ path: 'main.py', language: 'python', role: 'source', content: next }])}
+                  compact
                   fileName="practice.py"
                   language="python"
                   onRunShortcut={runCode}
@@ -570,7 +575,7 @@ export function WorkbenchView({
               </div>
 
               {/* Action Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -594,7 +599,7 @@ export function WorkbenchView({
                   type="button"
                   onClick={runCode}
                   disabled={running}
-                  className="ember-button inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-60"
+                  className="ember-button w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-60"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>{running ? 'Running...' : 'Run Code'}</span>
@@ -609,7 +614,7 @@ export function WorkbenchView({
               )}
 
               {/* ALWAYS-VISIBLE Output & Teaching Feedback */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#0B0A09] p-4 space-y-3">
+              <div ref={outputRef} className="rounded-2xl border border-white/[0.08] bg-[#0B0A09] p-3.5 sm:p-4 space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-1.5 font-mono-tech font-semibold text-[#B8AEA5]">
                     <Terminal className="w-3.5 h-3.5 text-[#FF8A2B]" />
@@ -662,7 +667,7 @@ export function WorkbenchView({
                         <button
                           type="button"
                           onClick={() => setBStep('win')}
-                          className="ember-button px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer shrink-0"
+                          className="ember-button w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer shrink-0 text-center"
                         >
                           Claim +{item.xpReward} XP →
                         </button>
@@ -804,8 +809,8 @@ export function WorkbenchView({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl space-y-5 pb-10">
+    <div className="flex-1 overflow-y-auto px-3 py-3 sm:px-6 sm:py-5 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-4 sm:space-y-5 pb-20 md:pb-10">
         {/* Top Studio Banner */}
         <div className="forge-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1159,7 +1164,7 @@ export function WorkbenchView({
             </div>
 
             {/* Always-Visible Output & Test Results */}
-            <div className="forge-card p-4 space-y-3">
+            <div ref={outputRef} className="forge-card p-4 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 font-mono-tech font-semibold text-[#C7BDB4]">
                   <Terminal className="w-3.5 h-3.5 text-[#FF8A2B]" />

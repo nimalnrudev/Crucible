@@ -635,21 +635,24 @@ export function App() {
       )}
 
       {routeState.route === 'academy' && profile && snapshot && (
-        <div className="min-h-screen h-screen flex flex-col bg-[#070708] text-[#F6F1EB] overflow-hidden">
+        <div className="min-h-[100dvh] h-[100dvh] flex flex-col bg-[#070708] text-[#F6F1EB] overflow-hidden">
           {isDemoMode && (
-            <div className="bg-[#23150B] border-b border-[#FF7A18]/40 px-4 py-2 text-xs text-[#FFD09B] flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2">
+            <div className="bg-[#23150B] border-b border-[#FF7A18]/40 px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-xs text-[#FFD09B] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <AlertTriangle className="w-3.5 h-3.5 text-[#FF8A2B] shrink-0" />
-                <span>
-                  <strong>Demo preview — progress is not saved.</strong> Create a free account or log in to save XP, streak, and lessons.
+                <span className="truncate sm:whitespace-normal">
+                  <strong>Demo preview</strong>
+                  <span className="sm:hidden"> · unsaved</span>
+                  <span className="hidden sm:inline"> — progress is not saved. Create a free account or log in to save XP, streak, and lessons.</span>
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => navigateTo('/signup')}
-                className="ember-button px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+                className="ember-button px-2.5 py-1 sm:px-3 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
               >
-                Create Free Account
+                <span className="sm:hidden">Sign Up Free</span>
+                <span className="hidden sm:inline">Create Free Account</span>
               </button>
             </div>
           )}

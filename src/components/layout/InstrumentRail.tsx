@@ -10,12 +10,18 @@ interface InstrumentRailProps {
   dueReviewCount: number;
 }
 
-const NAV_ITEMS: Array<{ id: NavSection; label: string; hotkey: string; icon: typeof House }> = [
+const NAV_ITEMS: Array<{
+  id: NavSection;
+  label: string;
+  mobileLabel?: string;
+  hotkey: string;
+  icon: typeof House;
+}> = [
   { id: 'home', label: 'Home', hotkey: 'H', icon: House },
   { id: 'lessons', label: 'Lessons', hotkey: '2', icon: Code2 },
   { id: 'roadmap', label: 'Roadmap', hotkey: '1', icon: Compass },
   { id: 'practice', label: 'Practice', hotkey: '3', icon: RotateCcw },
-  { id: 'certificates', label: 'Certificates', hotkey: '5', icon: Award },
+  { id: 'certificates', label: 'Certificates', mobileLabel: 'Certs', hotkey: '5', icon: Award },
 ];
 
 export function InstrumentRail({
@@ -25,7 +31,7 @@ export function InstrumentRail({
   dueReviewCount,
 }: InstrumentRailProps) {
   return (
-    <aside className="instrument-rail relative order-2 z-20 flex h-[66px] w-full shrink-0 items-center border-t border-white/[0.08] bg-[#0B0A09]/95 px-2 pb-[env(safe-area-inset-bottom)] select-none md:order-1 md:h-auto md:w-[236px] md:flex-col md:items-stretch md:justify-between md:border-t-0 md:border-r md:px-3.5 md:py-4">
+    <aside className="instrument-rail relative order-2 z-20 flex h-[60px] sm:h-[64px] w-full shrink-0 items-center border-t border-white/[0.08] bg-[#0B0A09]/95 px-1.5 pb-[env(safe-area-inset-bottom)] select-none md:order-1 md:h-auto md:w-[236px] md:flex-col md:items-stretch md:justify-between md:border-t-0 md:border-r md:px-3.5 md:py-4">
       {/* Desktop Sidebar Top */}
       <div className="hidden md:flex md:flex-col md:gap-4">
         <div className="px-2 pt-0.5">
@@ -112,7 +118,7 @@ export function InstrumentRail({
       </div>
 
       {/* Mobile Bottom Nav (Clean 5 Destinations) */}
-      <nav aria-label="Main navigation" className="flex w-full items-center justify-around gap-1 md:hidden">
+      <nav aria-label="Main navigation" className="flex w-full items-center justify-around gap-0.5 md:hidden">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
@@ -121,13 +127,14 @@ export function InstrumentRail({
               key={item.id}
               onClick={() => onSelectSection(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`mobile-nav-item relative flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[10.5px] font-medium cursor-pointer ${
+              aria-label={item.label}
+              className={`mobile-nav-item relative flex h-[50px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 rounded-xl text-[10px] font-medium cursor-pointer ${
                 active ? 'text-[#FF8A2B] font-semibold' : 'text-[#C7BDB4]'
               }`}
               title={item.label}
             >
-              <Icon className={`h-[19px] w-[19px] ${active ? 'drop-shadow-[0_0_8px_rgba(255,106,0,0.65)]' : ''}`} />
-              <span>{item.label}</span>
+              <Icon className={`h-[18px] w-[18px] ${active ? 'drop-shadow-[0_0_8px_rgba(255,106,0,0.65)]' : ''}`} />
+              <span className="truncate">{item.mobileLabel || item.label}</span>
               {item.id === 'practice' && dueReviewCount > 0 && (
                 <span className="absolute right-[calc(50%-14px)] top-2 h-2 w-2 rounded-full bg-[#FF6A00]" />
               )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -10,6 +10,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  X,
   Zap,
 } from 'lucide-react';
 import { ITEM_INDEX_MAP, PROJECT_IDS } from '../../data/courses/catalog.ts';
@@ -36,7 +37,7 @@ export function SkillGraphView({
   onSelectSection,
 }: SkillGraphViewProps) {
   const [loadedDetail, setLoadedDetail] = useState<LearningItem | null>(null);
-  const detailRef = useRef<HTMLElement | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
   const inspectedMeta = ITEM_INDEX_MAP[selectedItemId] ?? ITEM_INDEX_MAP[snapshot.currentItemId];
   const inspectedStatus = snapshot.statusFor(inspectedMeta.id);
@@ -57,18 +58,154 @@ export function SkillGraphView({
 
   function handleSelectCard(itemId: string) {
     onSelectItem(itemId);
-    // On mobile/tablet (<1024px) where Detail sits below the roadmap, scroll cleanly into view
     if (window.innerWidth < 1024) {
-      requestAnimationFrame(() => {
-        detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+      setMobileDetailOpen(true);
     }
+  }
+
+  function renderDetailBody(onCloseMobile?: () => void) {
+    return (
+      <>
+        <div className="p-4 sm:p-6 border-b border-white/[0.08] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-full border border-[#FF7A18]/35 bg-[#FF6A00]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#FFB347]">
+              {inspectedMeta.kind === 'project'
+                ? `Project ${inspectedMeta.itemNumber}`
+                : `Unit ${inspectedMeta.unitNumber} · Lesson ${inspectedMeta.itemNumber}`}
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-[#D6CEC6]">
+                {inspectedMeta.estimatedMinutes} min · +{inspectedMeta.xpReward} XP
+              </span>
+              {onCloseMobile && (
+                <button
+                  type="button"
+                  onClick={onCloseMobile}
+                  aria-label="Close lesson details"
+                  className="rounded-lg border border-white/[0.12] bg-[#161311] p-1.5 text-[#C7BDB4] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[#F6F1EB] leading-snug">
+            {inspectedMeta.title}
+          </h2>
+          <p className="text-xs sm:text-sm text-[#D6CEC6] leading-relaxed">{inspectedMeta.subtitle}</p>
+        </div>
+
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 flex-1">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#141210] p-3.5 sm:p-4 space-y-1.5 text-xs">
+            <div className="font-bold text-[#FFB347]">
+              Status:{' '}
+              {inspectedStatus === 'completed'
+                ? 'Completed ✓'
+                : inspectedStatus === 'current'
+                ? 'Current Milestone (Up Next)'
+                : inspectedMeta.kind === 'project' && snapshot.lessonsCompleted >= snapshot.lessonsTotal
+                ? 'Ready to build (48 lessons complete)'
+                : 'Complete earlier lessons to unlock'}
+            </div>
+            <div className="text-[#C7BDB4]">
+              Mode:{' '}
+              <span className="font-semibold text-[#F6F1EB]">
+                {inspectedMeta.mode === 'studio' ? 'Studio Mode (multi-step build)' : 'Beginner Lesson Mode (6 tiny steps)'}
+              </span>
+            </div>
+          </div>
+
+          {inspectedStatus !== 'locked' ||
+          (inspectedMeta.kind === 'project' && snapshot.lessonsCompleted >= snapshot.lessonsTotal) ? (
+            <div className="space-y-2.5">
+              <button
+                onClick={() => {
+                  onCloseMobile?.();
+                  onOpenLesson(inspectedMeta.id);
+                }}
+                className="ember-button w-full py-3 px-4 rounded-xl text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>
+                  {inspectedStatus === 'completed'
+                    ? 'Review Lesson'
+                    : inspectedMeta.kind === 'project'
+                    ? 'Open Project'
+                    : 'Start Lesson'}
+                </span>
+              </button>
+
+              {inspectedStatus === 'completed' && inspectedMeta.kind === 'lesson' && (
+                <button
+                  onClick={() => {
+                    onCloseMobile?.();
+                    onOpenPractice(inspectedMeta.id);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl border border-[#FF7A18]/40 bg-[#FF6A00]/10 text-[#FFB347] hover:bg-[#FF6A00]/18 text-xs font-bold cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Practice Spaced Review</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                onCloseMobile?.();
+                onOpenLesson(snapshot.currentItemId);
+              }}
+              className="ember-button w-full py-3 px-4 rounded-xl text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Continue Current Lesson</span>
+            </button>
+          )}
+
+          {loadedDetail?.id === inspectedMeta.id && (
+            <div className="space-y-3.5 text-xs pt-2 border-t border-white/[0.08]">
+              {loadedDetail.beginner ? (
+                <>
+                  <div>
+                    <h3 className="font-bold text-[#FFB347] mb-1">Everyday Analogy</h3>
+                    <p className="text-[#E6DDD4] leading-relaxed">
+                      <InlineCodeText text={loadedDetail.beginner.analogyHeadline} />
+                    </p>
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-[#F6F1EB] mb-1.5">Tiny Example</h3>
+                    <pre className="p-3 rounded-xl bg-[#090807] border border-white/[0.08] font-mono-tech text-xs text-[#F6F1EB] whitespace-pre-wrap break-words leading-relaxed">
+                      {loadedDetail.beginner.tinyExampleCode}
+                    </pre>
+                  </div>
+                </>
+              ) : loadedDetail.studio ? (
+                <>
+                  <div>
+                    <h3 className="font-bold text-[#FFB347] mb-1">Overview</h3>
+                    <p className="text-[#E6DDD4] leading-relaxed">
+                      <InlineCodeText text={loadedDetail.studio.learnSummary} />
+                    </p>
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-[#F6F1EB] mb-1.5">Goal</h3>
+                    <p className="text-[#C7BDB4] leading-relaxed">
+                      <InlineCodeText text={loadedDetail.studio.objective} />
+                    </p>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </>
+    );
   }
 
   return (
     <div className="home-canvas h-full overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row">
       {/* Left / Main Scrollable 8-Unit + 3-Project Roadmap */}
-      <div className="flex-1 min-w-0 lg:overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-7">
+      <div className="flex-1 min-w-0 lg:overflow-y-auto p-3.5 pb-20 sm:p-6 lg:p-8 lg:pb-8 space-y-6">
         {/* Top Roadmap Summary Header */}
         <div className="forge-card-glow p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -315,124 +452,29 @@ export function SkillGraphView({
         </div>
       </div>
 
-      {/* Non-Overlapping Side-by-Side (Desktop) / Below-Roadmap (Mobile) Lesson Detail Panel */}
+      {/* Non-Overlapping Side-by-Side Desktop Lesson Detail Panel */}
       <aside
-        ref={detailRef}
         aria-label="Lesson details"
-        className="w-full lg:w-[380px] xl:w-[400px] shrink-0 border-t lg:border-t-0 lg:border-l border-white/[0.08] bg-[#0D0B0A] flex flex-col lg:overflow-y-auto"
+        className="hidden lg:flex w-[380px] xl:w-[400px] shrink-0 border-l border-white/[0.08] bg-[#0D0B0A] flex-col overflow-y-auto"
       >
-        <div className="p-5 sm:p-6 border-b border-white/[0.08] space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full border border-[#FF7A18]/35 bg-[#FF6A00]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#FFB347]">
-              {inspectedMeta.kind === 'project'
-                ? `Project ${inspectedMeta.itemNumber}`
-                : `Unit ${inspectedMeta.unitNumber} · Lesson ${inspectedMeta.itemNumber}`}
-            </span>
-            <span className="text-xs font-medium text-[#D6CEC6]">
-              {inspectedMeta.estimatedMinutes} min · +{inspectedMeta.xpReward} XP
-            </span>
-          </div>
-
-          <h2 className="font-display text-xl font-bold text-[#F6F1EB] leading-snug">
-            {inspectedMeta.title}
-          </h2>
-          <p className="text-sm text-[#D6CEC6] leading-relaxed">{inspectedMeta.subtitle}</p>
-        </div>
-
-        <div className="p-5 sm:p-6 space-y-5 flex-1">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#141210] p-4 space-y-2 text-xs">
-            <div className="font-bold text-[#FFB347]">
-              Status:{' '}
-              {inspectedStatus === 'completed'
-                ? 'Completed ✓'
-                : inspectedStatus === 'current'
-                ? 'Current Milestone (Up Next)'
-                : inspectedMeta.kind === 'project' && snapshot.lessonsCompleted >= snapshot.lessonsTotal
-                ? 'Ready to build (48 lessons complete)'
-                : 'Complete earlier lessons to unlock'}
-            </div>
-            <div className="text-[#C7BDB4]">
-              Mode:{' '}
-              <span className="font-semibold text-[#F6F1EB]">
-                {inspectedMeta.mode === 'studio' ? 'Studio Mode (multi-step build)' : 'Beginner Lesson Mode (6 tiny steps)'}
-              </span>
-            </div>
-          </div>
-
-          {inspectedStatus !== 'locked' ||
-          (inspectedMeta.kind === 'project' && snapshot.lessonsCompleted >= snapshot.lessonsTotal) ? (
-            <div className="space-y-2.5">
-              <button
-                onClick={() => onOpenLesson(inspectedMeta.id)}
-                className="ember-button w-full py-3 px-4 rounded-xl text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>
-                  {inspectedStatus === 'completed'
-                    ? 'Review Lesson'
-                    : inspectedMeta.kind === 'project'
-                    ? 'Open Project'
-                    : 'Start Lesson'}
-                </span>
-              </button>
-
-              {inspectedStatus === 'completed' && inspectedMeta.kind === 'lesson' && (
-                <button
-                  onClick={() => onOpenPractice(inspectedMeta.id)}
-                  className="w-full py-2.5 px-4 rounded-xl border border-[#FF7A18]/40 bg-[#FF6A00]/10 text-[#FFB347] hover:bg-[#FF6A00]/18 text-xs font-bold cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Practice Spaced Review</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <button
-              onClick={() => onOpenLesson(snapshot.currentItemId)}
-              className="ember-button w-full py-3 px-4 rounded-xl text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Continue Current Lesson</span>
-            </button>
-          )}
-
-          {loadedDetail?.id === inspectedMeta.id && (
-            <div className="space-y-4 text-xs pt-2 border-t border-white/[0.08]">
-              {loadedDetail.beginner ? (
-                <>
-                  <div>
-                    <h3 className="font-bold text-[#FFB347] mb-1">Everyday Analogy</h3>
-                    <p className="text-[#E6DDD4] leading-relaxed">
-                      <InlineCodeText text={loadedDetail.beginner.analogyHeadline} />
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-[#F6F1EB] mb-1.5">Tiny Example</h3>
-                    <pre className="p-3 rounded-xl bg-[#090807] border border-white/[0.08] font-mono-tech text-xs text-[#F6F1EB] whitespace-pre-wrap break-words leading-relaxed">
-                      {loadedDetail.beginner.tinyExampleCode}
-                    </pre>
-                  </div>
-                </>
-              ) : loadedDetail.studio ? (
-                <>
-                  <div>
-                    <h3 className="font-bold text-[#FFB347] mb-1">Overview</h3>
-                    <p className="text-[#E6DDD4] leading-relaxed">
-                      <InlineCodeText text={loadedDetail.studio.learnSummary} />
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-[#F6F1EB] mb-1.5">Goal</h3>
-                    <p className="text-[#C7BDB4] leading-relaxed">
-                      <InlineCodeText text={loadedDetail.studio.objective} />
-                    </p>
-                  </div>
-                </>
-              ) : null}
-            </div>
-          )}
-        </div>
+        {renderDetailBody()}
       </aside>
+
+      {/* Mobile / Tablet Tap-Opened Bottom Sheet (avoids buried panel at bottom of 48 cards) */}
+      {mobileDetailOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-2 sm:p-4 lg:hidden"
+          onClick={() => setMobileDetailOpen(false)}
+        >
+          <aside
+            aria-label="Lesson details"
+            className="w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#FF7A18]/35 bg-[#0D0B0A] shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderDetailBody(() => setMobileDetailOpen(false))}
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

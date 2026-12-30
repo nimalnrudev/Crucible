@@ -105,8 +105,8 @@ export function FieldKitView({
   const nextDueId = currentIdx >= 0 && currentIdx + 1 < dueIds.length ? dueIds[currentIdx + 1] : dueIds[0];
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl space-y-5 pb-10">
+    <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-4 sm:space-y-5 pb-20 md:pb-10">
         <section className="forge-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FF8A2B]">
@@ -163,7 +163,10 @@ export function FieldKitView({
             </div>
           </aside>
 
-          <main className="w-full lg:col-span-8 forge-card p-5 sm:p-6 space-y-5">
+          <section
+            aria-label="Practice drill"
+            className="w-full lg:col-span-8 forge-card p-4 sm:p-6 space-y-4 sm:space-y-5"
+          >
             {!loadedItem || !activeMeta ? (
               <div className="py-8 text-center text-sm text-[#B8AEA5]">
                 Loading practice drill...
@@ -216,7 +219,7 @@ export function FieldKitView({
                   <button
                     type="button"
                     onClick={() => onOpenLesson(loadedItem.id)}
-                    className="text-xs font-semibold text-[#C7BDB4] hover:text-white underline-offset-4 hover:underline cursor-pointer"
+                    className="rounded-lg border border-white/[0.1] bg-[#141210] px-3 py-1.5 text-xs font-semibold text-[#C7BDB4] hover:text-white hover:border-[#FF7A18]/40 cursor-pointer shrink-0"
                   >
                     Re-open full lesson
                   </button>
@@ -283,7 +286,7 @@ export function FieldKitView({
                 )}
               </>
             )}
-          </main>
+          </section>
         </div>
       </div>
     </div>

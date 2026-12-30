@@ -56,8 +56,8 @@ export function TelemetryHeader({
   const dueCount = snapshot.dueReviewIds.length;
 
   return (
-    <header className="relative z-30 flex min-h-[60px] shrink-0 select-none items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0A09]/95 px-3 py-1.5 backdrop-blur-xl sm:px-5">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="relative z-30 flex min-h-[50px] sm:min-h-[60px] shrink-0 select-none items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0A09]/95 px-3 py-1.5 backdrop-blur-xl sm:px-5">
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           onClick={() => onSelectSection('home')}
           className="group flex min-w-0 items-center gap-2 cursor-pointer md:hidden"
@@ -66,9 +66,9 @@ export function TelemetryHeader({
           <CrucibleLogo className="w-7 h-7 shrink-0" />
           <div className="text-left min-w-0">
             <div className="font-display text-[15px] font-bold leading-tight tracking-tight text-[#F6F1EB]">
-              Crucible
+              Crucible<span className="text-[#FF7A18]">.</span>
             </div>
-            <div className="text-[9.5px] leading-tight text-[#C7BDB4] max-w-[148px]">
+            <div className="hidden sm:block text-[9.5px] leading-tight text-[#C7BDB4]">
               {snapshot.motto}
             </div>
           </div>
