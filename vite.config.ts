@@ -18,8 +18,19 @@ function githubPagesSpaFallbackPlugin() {
   };
 }
 
+function resolveViteBasePath(): string {
+  if (process.env.VITE_BASE_PATH) {
+    return process.env.VITE_BASE_PATH;
+  }
+  const ghRepo = process.env.GITHUB_REPOSITORY?.split('/')[1];
+  if (ghRepo) {
+    return ghRepo.endsWith('.github.io') ? '/' : `/${ghRepo}/`;
+  }
+  return '/Crucible/';
+}
+
 export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/Crucible/',
+  base: resolveViteBasePath(),
   plugins: [react(), tailwindcss(), githubPagesSpaFallbackPlugin()],
   worker: {
     format: 'es',

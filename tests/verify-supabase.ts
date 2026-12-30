@@ -66,7 +66,11 @@ function main() {
   const idx = fs.readFileSync(path.resolve(process.cwd(), 'dist', 'index.html'), 'utf8');
   const f404 = fs.readFileSync(path.resolve(process.cwd(), 'dist', '404.html'), 'utf8');
   assert.equal(idx, f404, 'dist/404.html must match dist/index.html for GitHub Pages SPA fallback');
-  assert.ok(idx.includes('/Crucible/'), 'dist/index.html must include /Crucible/ Vite base path');
+  const expectedBase = process.env.VITE_BASE_PATH || '/Crucible/';
+  assert.ok(
+    idx.includes(expectedBase),
+    `dist/index.html must include Vite base path ${expectedBase}`
+  );
 
   // 3. Verify consecutive streak calculation
   const d = (offsetDays: number) => {

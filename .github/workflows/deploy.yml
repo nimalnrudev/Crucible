@@ -23,6 +23,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Configure Vite base path & public Supabase env
+        env:
+          SECRET_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VAR_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SECRET_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VAR_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          REPO_NAME="${{ github.event.repository.name }}"
+          if [[ "$REPO_NAME" == *.github.io ]]; then
+            echo "VITE_BASE_PATH=/" >> "$GITHUB_ENV"
+          else
+            echo "VITE_BASE_PATH=/${REPO_NAME}/" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$SECRET_SUPABASE_URL" ]; then
+            echo "VITE_SUPABASE_URL=$SECRET_SUPABASE_URL" >> "$GITHUB_ENV"
+          elif [ -n "$VAR_SUPABASE_URL" ]; then
+            echo "VITE_SUPABASE_URL=$VAR_SUPABASE_URL" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$SECRET_SUPABASE_ANON_KEY" ]; then
+            echo "VITE_SUPABASE_ANON_KEY=$SECRET_SUPABASE_ANON_KEY" >> "$GITHUB_ENV"
+          elif [ -n "$VAR_SUPABASE_ANON_KEY" ]; then
+            echo "VITE_SUPABASE_ANON_KEY=$VAR_SUPABASE_ANON_KEY" >> "$GITHUB_ENV"
+          fi
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
