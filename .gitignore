@@ -1,0 +1,19 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local SQLite data, test runs & scratch dirs
+.anvil-data/
+.anvil-labs/
+tmp/
+*.log
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
